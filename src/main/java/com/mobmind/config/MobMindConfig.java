@@ -103,6 +103,8 @@ public class MobMindConfig {
 	public boolean autoEventsUseAi = true;
 	/** Força o Ollama a responder em JSON válido (recomendado para modelos pequenos). */
 	public boolean ollamaJsonMode = true;
+	/** Com IA local, eventos automáticos não chamam a IA por esses segundos depois de o jogador falar. */
+	public int autoEventQuietSeconds = 45;
 	/** Segundos que uma fala do jogador espera na fila antes de desistir. */
 	public int playerWaitSeconds = 60;
 

@@ -81,13 +81,21 @@ public final class LocalVoice {
 	// ---------- Fork pt-BR: Whisper (entende português) ----------
 
 	/**
-	 * Tipo do modelo de reconhecimento na pasta: "whisper", "sensevoice" ou null.
+	 * Tipo do modelo de reconhecimento na pasta: "transducer" (Parakeet), "whisper", "sensevoice" ou null.
 	 * Whisper (pasta sherpa-onnx-whisper-*): arquivos *-encoder.onnx, *-decoder.onnx e *-tokens.txt.
 	 */
 	public static String sttKind(MobMindConfig cfg) {
+		// Parakeet (NeMo transducer): encoder + decoder + joiner + tokens.txt. Bem mais rápido que o Whisper no processador.
+		if (transducerJoiner(cfg) != null && whisperEncoder(cfg) != null && whisperDecoder(cfg) != null
+				&& whisperTokens(cfg) != null) return "transducer";
 		if (whisperEncoder(cfg) != null && whisperDecoder(cfg) != null && whisperTokens(cfg) != null) return "whisper";
 		if (senseVoiceModel(cfg) != null && senseVoiceTokens(cfg) != null) return "sensevoice";
 		return null;
+	}
+
+	/** joiner do transducer (Parakeet): joiner.int8.onnx */
+	public static Path transducerJoiner(MobMindConfig cfg) {
+		return findModelFile(cfg.sttModelDir, "joiner");
 	}
 
 	public static Path whisperEncoder(MobMindConfig cfg) {
@@ -167,27 +175,41 @@ public final class LocalVoice {
 	/**
 	 * Preenche sttModelDir / ttsModelDir sozinho quando estão vazios ou apontam para uma pasta inválida.
 	 * Nunca troca uma configuração que já funciona.
-	 * Reconhecimento: prefere whisper-base, depois tiny, depois small (ignora modelos ".en", só inglês).
+	 * Reconhecimento: prefere Parakeet, depois whisper-base, tiny, small (ignora modelos ".en", só inglês).
 	 * Voz: prefere Piper pt_BR; senão qualquer modelo válido.
 	 * @return true se mudou algo (chamar save())
 	 */
 	public static boolean autoDetectModels(MobMindConfig cfg, java.util.List<Path> roots) {
 		boolean changed = false;
-		if (sttKind(cfg) == null) {
+		// Pasta configurada dentro das pastas padrão = gerenciada pelo mod: pode trocar por um modelo melhor
+		// (ex.: Whisper → Parakeet depois de rodar o instalador). Pasta escolhida à mão fora delas nunca é trocada.
+		boolean sttManaged = isInside(cfg.sttModelDir, roots);
+		if (sttKind(cfg) == null || sttManaged) {
 			Path found = bestModelDir(roots, true, cfg);
-			if (found != null) {
+			if (found != null && !found.toString().equals(cfg.sttModelDir)) {
 				cfg.sttModelDir = found.toString();
 				changed = true;
 			}
 		}
 		if (ttsType(cfg) == null) {
 			Path found = bestModelDir(roots, false, cfg);
-			if (found != null) {
+			if (found != null && !found.toString().equals(cfg.ttsModelDir)) {
 				cfg.ttsModelDir = found.toString();
 				changed = true;
 			}
 		}
 		return changed;
+	}
+
+	private static boolean isInside(String dir, java.util.List<Path> roots) {
+		if (dir == null || dir.isBlank()) return false;
+		try {
+			Path p = Path.of(dir).toAbsolutePath().normalize();
+			for (Path r : roots) {
+				if (r != null && p.startsWith(r.toAbsolutePath().normalize())) return true;
+			}
+		} catch (Exception ignored) {}
+		return false;
 	}
 
 	private static Path bestModelDir(java.util.List<Path> roots, boolean stt, MobMindConfig cfg) {
@@ -211,7 +233,8 @@ public final class LocalVoice {
 					probe.sttModelDir = d.toString();
 					String kind = sttKind(probe);
 					if (kind == null) continue;
-					score = !kind.equals("whisper") ? 50
+					score = kind.equals("transducer") ? -1   // Parakeet: o mais rápido
+							: !kind.equals("whisper") ? 50
 							: n.contains("whisper-base") ? 0
 							: n.contains("whisper-tiny") ? 1
 							: n.contains("whisper-small") ? 2 : 10;

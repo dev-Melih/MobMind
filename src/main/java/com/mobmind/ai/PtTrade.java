@@ -79,11 +79,13 @@ public final class PtTrade {
 		a("gunpowder", "polvora");
 		a("ender_pearl", "perola", "perola do ender", "perola de ender");
 		a("ender_eye", "olho do ender", "olho de ender");
-		a("string", "linha", "fio");
+		a("string", "fio", "linha de aranha");
 		a("spider_eye", "olho de aranha");
 		a("leather", "couro");
-		a("feather", "pena");
-		a("white_wool", "la");
+		// "pena" sozinho conflita com "vale a pena"
+		a("feather", "pena de galinha");
+		// "la" sozinho conflita com "lá" (advérbio, sem acento depois da normalização)
+		a("white_wool", "la branca", "bloco de la", "novelo de la");
 		a("book", "livro");
 		a("paper", "papel");
 		a("sugar_cane", "cana", "cana de acucar");
@@ -132,7 +134,7 @@ public final class PtTrade {
 		a("clay_ball", "argila");
 		a("brick", "tijolo");
 		a("snowball", "bola de neve");
-		a("ink_sac", "tinta", "bolsa de tinta");
+		a("ink_sac", "bolsa de tinta");
 		a("nether_wart", "fungo do nether", "verruga do nether");
 	}
 
@@ -201,7 +203,15 @@ public final class PtTrade {
 		else if (rightMine && !rightYours) leftIsPlayerGives = false;
 		else if (!leftMine && WANTS.matcher(left).find()) leftIsPlayerGives = false;
 
-		return leftIsPlayerGives ? new Proposal(leftItems, rightItems) : new Proposal(rightItems, leftItems);
+		Proposal prop = leftIsPlayerGives ? new Proposal(leftItems, rightItems) : new Proposal(rightItems, leftItems);
+		// Sanidade: o mesmo item dos dois lados é quase sempre transcrição errada ("diamante por ... diamante")
+		for (Item g : prop.gives()) {
+			for (Item k : prop.takes()) {
+				if (g.id().equals(k.id())) return null;
+			}
+		}
+		if (prop.gives().size() > 4 || prop.takes().size() > 4) return null;
+		return prop;
 	}
 
 	/** Itens de um trecho, cada um com a quantidade escrita logo antes (padrão 1). */

@@ -43,7 +43,14 @@ public final class SherpaEngine {
 
 		List<String> cmd = new ArrayList<>();
 		cmd.add(exe.toString());
-		if ("whisper".equals(kind)) {
+		if ("transducer".equals(kind)) {
+			// Fork pt-BR: Parakeet (NeMo transducer)
+			cmd.add("--encoder=" + LocalVoice.whisperEncoder(cfg));
+			cmd.add("--decoder=" + LocalVoice.whisperDecoder(cfg));
+			cmd.add("--joiner=" + LocalVoice.transducerJoiner(cfg));
+			cmd.add("--tokens=" + LocalVoice.whisperTokens(cfg));
+			cmd.add("--model-type=nemo_transducer");
+		} else if ("whisper".equals(kind)) {
 			// Fork pt-BR: Whisper multilíngue
 			cmd.add("--whisper-encoder=" + LocalVoice.whisperEncoder(cfg));
 			cmd.add("--whisper-decoder=" + LocalVoice.whisperDecoder(cfg));

@@ -12,6 +12,7 @@ import com.k2fsa.sherpa.onnx.OfflineTtsConfig;
 import com.k2fsa.sherpa.onnx.OfflineTtsKokoroModelConfig;
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig;
 import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig;
+import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig;
 import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig;
 import com.mobmind.MobMindMod;
 import com.mobmind.config.MobMindConfig;
@@ -68,7 +69,21 @@ public final class SherpaLocal {
 			if (recognizer != null && key.equals(loadedSttKey)) return recognizer;
 			try {
 				OfflineModelConfig modelCfg;
-				if ("whisper".equals(kind)) {
+				if ("transducer".equals(kind)) {
+					// Fork pt-BR: Parakeet TDT v3 (NeMo transducer), detecta o idioma sozinho
+					OfflineTransducerModelConfig transducer = OfflineTransducerModelConfig.builder()
+							.setEncoder(LocalVoice.whisperEncoder(cfg).toString())
+							.setDecoder(LocalVoice.whisperDecoder(cfg).toString())
+							.setJoiner(LocalVoice.transducerJoiner(cfg).toString())
+							.build();
+					modelCfg = OfflineModelConfig.builder()
+							.setTransducer(transducer)
+							.setTokens(LocalVoice.whisperTokens(cfg).toString())
+							.setModelType("nemo_transducer")
+							.setNumThreads(Math.max(1, cfg.voiceThreads))
+							.setDebug(false)
+							.build();
+				} else if ("whisper".equals(kind)) {
 					// Fork pt-BR: Whisper multilíngue (entende português)
 					Path enc = LocalVoice.whisperEncoder(cfg);
 					Path dec = LocalVoice.whisperDecoder(cfg);

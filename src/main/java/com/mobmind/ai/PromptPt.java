@@ -20,7 +20,8 @@ public final class PromptPt {
 	static final String RULES = """
 			[COMO RESPONDER]
 			Responda só com UMA linha de JSON, nada antes ou depois:
-			{"say":"...","mood":"...","action":"none","friendship":0,"bargain":null,"barter":null}
+			{"say":"...","mood":"calm","action":"none","friendship":0}
+			(inclua "bargain" ou "barter" só quando for usar)
 			- say: sua fala em português do Brasil, em 1ª pessoa, curta (até 120 caracteres), no seu jeito de falar.
 			- mood: uma palavra em inglês: happy, angry, scared, curious, calm, sad.
 			- action: none; calm (aceita fazer as pazes); follow (aceita seguir o jogador); stay (fica parado); flee (foge); gift (dá um presente pequeno); attack (ataca, só se for hostil e estiver furioso).

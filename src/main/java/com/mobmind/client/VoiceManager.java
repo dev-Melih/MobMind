@@ -113,7 +113,13 @@ public final class VoiceManager {
 		status(Component.translatable("status.mobmind.transcribing").getString(), 15000);
 		MobMindExecutor.runAsync(() -> {
 			try {
+				long t0 = System.currentTimeMillis();
 				String text = transcribe(wav);
+				// Fork pt-BR: registra o que foi entendido e quanto tempo levou
+				double audioSec = Math.max(0, wav.length - 44) / 32000.0;
+				com.mobmind.MobMindMod.LOGGER.info("[MobMind][voz] transcrição {}ms ({} s de áudio, modelo {}): \"{}\"",
+						System.currentTimeMillis() - t0, String.format(java.util.Locale.ROOT, "%.1f", audioSec),
+						LocalVoice.sttKind(MobMindConfig.get()), text);
 				mc.execute(() -> {
 					state = State.IDLE;
 					if (text.isBlank()) {

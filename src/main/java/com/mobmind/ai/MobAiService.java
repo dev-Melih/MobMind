@@ -58,6 +58,8 @@ public final class MobAiService {
 		return Math.max(2, MobMindConfig.get().historyMessages);
 	}
 	private static final Map<UUID, Long> LAST_REQUEST = new ConcurrentHashMap<>();
+	/** Fork pt-BR: última vez que cada jogador falou com algum mob (para silenciar eventos automáticos) */
+	private static final Map<UUID, Long> LAST_PLAYER_TALK = new ConcurrentHashMap<>();
 	private static final Map<UUID, Long> LAST_HURT_REACT = new ConcurrentHashMap<>();
 	private static final Map<UUID, Long> LAST_HELP_CRY = new ConcurrentHashMap<>();
 	private static final Map<UUID, Long> LAST_POTION_REACT = new ConcurrentHashMap<>();
@@ -318,6 +320,8 @@ public final class MobAiService {
 
 		java.util.UUID playerId = player.getUUID();
 		String text = rawText.trim();
+		MobMindMod.LOGGER.info("[MobMind] {} falou com {}: \"{}\"", player.getGameProfile().name(),
+				mob.getType().getDescription().getString(), text);
 		// 跟随邀请：按好感度与外向程度掷骰，决定是否答应跟玩家去看看
 		if (FOLLOW_INVITE.matcher(text).find()) {
 			Personality p = MobMindState.personalityOf(mob);
@@ -1647,8 +1651,8 @@ public final class MobAiService {
 			// e deixa claro o que fazer
 			String mobName = mob.getType().getDescription().getString();
 			player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
-					"§a[MobMind] Troca combinada com " + mobName + ": chegue bem perto (até 2 blocos), jogue §f" + giveDesc
-							+ "§a (item na mão + tecla Q) e receba §f" + takeDesc + "§a."));
+					"§a[MobMind] Troca combinada com " + mobName + ": você dá §f" + giveDesc
+							+ "§a e recebe §f" + takeDesc + "§a."));
 			return;
 		}
 		respond(player, mob, isEnglishUi(playerId)
@@ -2211,7 +2215,18 @@ public final class MobAiService {
 			}
 			return;
 		}
+		long nowMs = System.currentTimeMillis();
+		if (fromPlayer) {
+			LAST_PLAYER_TALK.put(player.getUUID(), nowMs);
+		}
 		if (!fromPlayer) {
+			// Fork pt-BR: com IA local, eventos automáticos ficam quietos logo depois de o jogador falar,
+			// para não ocupar a IA no meio da conversa (no teste, falas esperaram 6–12 s na fila por causa deles)
+			Long lastTalk = LAST_PLAYER_TALK.get(player.getUUID());
+			if (cfg.isLocalEndpoint() && lastTalk != null && nowMs - lastTalk < cfg.autoEventQuietSeconds * 1000L) {
+				MobMindMod.LOGGER.debug("[MobMind] Auto event skipped: player talked {}ms ago", nowMs - lastTalk);
+				return;
+			}
 			// Evento automático: desligado na configuração, ou IA ocupada → descarta em silêncio
 			if (!cfg.autoEventsUseAi) {
 				MobMindMod.LOGGER.debug("[MobMind] Auto event skipped (autoEventsUseAi=false)");

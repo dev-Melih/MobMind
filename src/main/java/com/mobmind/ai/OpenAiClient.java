@@ -55,7 +55,9 @@ public final class OpenAiClient {
 		body.addProperty("think", false);
 		// Fork pt-BR: força o modelo a gerar JSON válido (ajuda muito modelos pequenos de 1B–3B)
 		if (cfg.ollamaJsonMode) {
-			body.addProperty("format", "json");
+			// Formato obrigatório (structured output): say/mood/action/friendship sempre presentes,
+			// say nunca vazio. Antes, com "json" simples, o modelo às vezes devolvia só "{}".
+			body.add("format", replySchema());
 		}
 		// 模型加载后在内存中保持30分钟，避免 Ollama 默认5分钟空闲后卸载导致下次请求冷启动（"时好时坏"主因）
 		body.addProperty("keep_alive", cfg.ollamaKeepAlive == null || cfg.ollamaKeepAlive.isBlank() ? "30m" : cfg.ollamaKeepAlive);
@@ -153,6 +155,43 @@ public final class OpenAiClient {
 		content = stripThinkTags(content);
 
 		return content;
+	}
+
+	/** Esquema JSON da resposta do mob (Ollama "structured outputs"). bargain/barter são opcionais. */
+	private static JsonObject replySchema() {
+		JsonObject str = new JsonObject();
+		str.addProperty("type", "string");
+		JsonObject say = new JsonObject();
+		say.addProperty("type", "string");
+		say.addProperty("minLength", 1);
+		JsonObject action = new JsonObject();
+		action.addProperty("type", "string");
+		JsonArray actions = new JsonArray();
+		for (String a : new String[]{"none", "calm", "follow", "stay", "flee", "gift", "attack"}) actions.add(a);
+		action.add("enum", actions);
+		JsonObject friendship = new JsonObject();
+		friendship.addProperty("type", "integer");
+		JsonObject anyObj = new JsonObject();
+		JsonArray types = new JsonArray();
+		types.add("object");
+		types.add("null");
+		anyObj.add("type", types);
+
+		JsonObject props = new JsonObject();
+		props.add("say", say);
+		props.add("mood", str);
+		props.add("action", action);
+		props.add("friendship", friendship);
+		props.add("bargain", anyObj);
+		props.add("barter", anyObj);
+
+		JsonObject schema = new JsonObject();
+		schema.addProperty("type", "object");
+		schema.add("properties", props);
+		JsonArray required = new JsonArray();
+		for (String r : new String[]{"say", "mood", "action", "friendship"}) required.add(r);
+		schema.add("required", required);
+		return schema;
 	}
 
 	/**
