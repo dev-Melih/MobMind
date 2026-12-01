@@ -1,5 +1,29 @@
 # MobMind Changelog
 
+## [fork pt-BR] Reputação na vila e resumo de conversas antigas
+
+### Adicionado
+- **Reputação na vila** (`behavior/VillageReputation`): o que você faz com um aldeão ou golem de ferro
+  se espalha para os vizinhos num raio de 48 blocos. Eles recebem ~30% da mudança de amizade e uma
+  lembrança ("Ouvi dizer que ele atacou o Bento"). Vale para troca honesta (+), presente (+),
+  promessa cumprida (+), ataque (−), estrago na vila (−) e tentativa de enganar (−).
+  A mesma notícia só se espalha uma vez por minuto (bater várias vezes seguidas conta uma vez).
+  Na conversa, o mob sabe a sua **fama na vila** (média da amizade dos vizinhos).
+- **Resumo das conversas antigas** (`ai/ConversationSummarizer`): quando o histórico enche, o trecho
+  que sai vira uma frase de lembrança ("Conversamos: ele contou que mora perto do rio"). O resumo só
+  roda com a IA livre (ninguém falando há 20 s) e é cancelado se você começar a falar. Até 3 resumos
+  por mob; memória por mob/jogador passou de 8 para 10 lembranças.
+
+- **Presente por conta própria só para amigos** (amizade ≥ 50). Pedidos ("me dá um pão") continuam
+  valendo com qualquer amizade, se o mob aceitar. Modelos pequenos davam presente à toa.
+- Comparação de modelos no PC alvo (prompt real, 9 situações, jogo aberto, GPU Vega 11):
+  gemma3:4b continua o padrão (mais coerente, ~25 s); qwen3:4b é ~3× mais rápido (~9 s) mas
+  distribui presentes à toa e confunde quem dá o quê; qwen3.5:4b foi mais lento e incoerente.
+
+### Removido
+- Intervalo mínimo de 40 s entre comentários automáticos: deixava o mob calado em reações importantes
+  (ex.: apanhar logo depois de outro mob comentar algo). A sua fala continua cancelando comentários em andamento.
+
 ## [fork pt-BR] Varredura: desempenho do servidor, fila da IA e relação com os mobs
 
 ### Desempenho

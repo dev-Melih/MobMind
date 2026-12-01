@@ -124,6 +124,7 @@ public class BarterActions {
 						MobMindState.clearGiftPromise(entityId);
 						MobMindState.clearOrder(mob);
 						MobMindState.adjustFriendship(mob, playerId, 20);
+		VillageReputation.spread(mob, playerId, 10, "fez uma troca honesta com");
 						MobMindState.calm(mob, playerId, now + 12000);
 						for (MobMindState.BarterDeal.ItemRequirement take : deal.takes()) {
 							ItemStack reward = rewardStack(take);
@@ -254,6 +255,7 @@ public class BarterActions {
 		MobMindState.clearGiftPromise(entityId);
 		MobMindState.clearOrder(mob);
 		MobMindState.adjustFriendship(mob, playerId, 20);
+		VillageReputation.spread(mob, playerId, 10, "fez uma troca honesta com");
 		MobMindState.calm(mob, playerId, gameTime + 12000);
 		for (MobMindState.BarterDeal.ItemRequirement take : deal.takes()) {
 			ItemStack reward = rewardStack(take);
@@ -378,6 +380,7 @@ public class BarterActions {
 					MobMindState.clearGiftPromise(e.getKey());
 					MobMindState.clearOrder(mob);
 					MobMindState.adjustFriendship(mob, playerId, 20);
+		VillageReputation.spread(mob, playerId, 10, "fez uma troca honesta com");
 					MobMindState.calm(mob, playerId, now + 12000);
 					for (MobMindState.BarterDeal.ItemRequirement take : deal.takes()) {
 						ItemStack reward = rewardStack(take);

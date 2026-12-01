@@ -242,6 +242,44 @@ public final class OpenAiClient {
 		}
 	}
 
+	// ---------- Fork pt-BR: resumo de conversa (texto livre, curto) ----------
+
+	/** Pede ao Ollama um texto curto sem formato JSON (usado para resumir conversas antigas). */
+	public static String summarize(MobMindConfig cfg, String prompt) throws IOException, InterruptedException {
+		JsonObject body = new JsonObject();
+		body.addProperty("model", cfg.chatModel);
+		body.addProperty("stream", false);
+		body.addProperty("think", false);
+		body.addProperty("keep_alive", cfg.ollamaKeepAlive == null || cfg.ollamaKeepAlive.isBlank() ? "30m" : cfg.ollamaKeepAlive);
+		JsonObject options = new JsonObject();
+		options.addProperty("temperature", 0.3);
+		options.addProperty("num_predict", 80);
+		options.addProperty("num_ctx", Math.max(1024, cfg.ollamaContextSize));
+		body.add("options", options);
+		JsonArray arr = new JsonArray();
+		JsonObject msg = new JsonObject();
+		msg.addProperty("role", "user");
+		msg.addProperty("content", prompt);
+		arr.add(msg);
+		body.add("messages", arr);
+		String url = cfg.normalizedEndpoint();
+		if (url.endsWith("/v1")) url = url.substring(0, url.length() - 3);
+		url = url + "/api/chat";
+		HttpResponse<String> resp = sendTracked(HttpRequest.newBuilder().uri(URI.create(url)).timeout(TIMEOUT)
+				.header("Content-Type", "application/json")
+				.POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8)).build());
+		if (resp.statusCode() / 100 != 2 && resp.body() != null && resp.body().toLowerCase().contains("think")) {
+			body.remove("think");
+			resp = sendTracked(HttpRequest.newBuilder().uri(URI.create(url)).timeout(TIMEOUT)
+					.header("Content-Type", "application/json")
+					.POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8)).build());
+		}
+		if (resp.statusCode() / 100 != 2) throw new IOException("HTTP " + resp.statusCode());
+		JsonObject json = JsonParser.parseString(resp.body()).getAsJsonObject();
+		if (!json.has("message")) return null;
+		return stripThinkTags(json.getAsJsonObject("message").get("content").getAsString());
+	}
+
 	// ---------- Fork pt-BR: fala do jogador interrompe evento automático ----------
 
 	/** Marca a thread atual como evento automático (comentário espontâneo de um mob). */

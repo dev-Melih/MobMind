@@ -758,6 +758,10 @@ public final class MobMindState {
 				.add(new Grudge(description, expireGameTime));
 		// Fork pt-BR: a mágoa expira, mas o mob continua lembrando do que aconteceu
 		MobMemory.add(mob.getUUID(), playerId, com.mobmind.ai.PromptPt.translateGrudge(description), gameDay(mob));
+		// Reputação na vila: os vizinhos ficam sabendo (ataque pesa mais que estrago)
+		boolean attack = description.contains("攻击");
+		com.mobmind.behavior.VillageReputation.spread(mob, playerId, attack ? -12 : -6,
+				attack ? "atacou" : "fez estrago contra");
 	}
 
 	/** Dia do jogo (1, 2, 3...) para datar as lembranças. */
@@ -770,17 +774,22 @@ public final class MobMindState {
 	}
 
 	/** Conversa salva em blocos: ver PromptPt.historyStart (mantém o começo do pedido igual para o cache). */
-	public static void trimConversationHistoryChunked(UUID entityId, UUID playerId, int maxShown) {
+	/** @return as falas removidas (para o resumo de conversa), ou lista vazia */
+	public static List<ConversationEntry> trimConversationHistoryChunked(UUID entityId, UUID playerId, int maxShown) {
 		Map<UUID, List<ConversationEntry>> map = CONVERSATION_HISTORY.get(entityId);
-		if (map == null) return;
+		if (map == null) return List.of();
 		List<ConversationEntry> list = map.get(playerId);
-		if (list == null) return;
+		if (list == null) return List.of();
 		int step = com.mobmind.ai.PromptPt.historyStep(maxShown);
+		List<ConversationEntry> removed = new ArrayList<>();
 		synchronized (list) {
 			while (list.size() > maxShown + step) {
-				list.subList(0, step).clear();
+				List<ConversationEntry> chunk = list.subList(0, step);
+				removed.addAll(chunk);
+				chunk.clear();
 			}
 		}
+		return removed;
 	}
 
 	/** 获取对某玩家的活跃怨恨列表（自动过滤过期的） */

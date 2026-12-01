@@ -23,7 +23,9 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class MobMemory {
 	private MobMemory() {}
 
-	public static final int MAX_PER_PAIR = 8;
+	public static final int MAX_PER_PAIR = 10;
+	/** No máximo 3 resumos de conversa por mob/jogador (os mais novos ficam). */
+	private static final int MAX_SUMMARIES = 3;
 
 	public record Fact(String text, long day, int times) {}
 
@@ -44,6 +46,13 @@ public final class MobMemory {
 				}
 			}
 			list.add(new Fact(t, day, times));
+			if (t.startsWith("Conversamos: ")) {
+				int summaries = 0;
+				for (Fact f : list) if (f.text().startsWith("Conversamos: ")) summaries++;
+				for (int i = 0; i < list.size() && summaries > MAX_SUMMARIES; i++) {
+					if (list.get(i).text().startsWith("Conversamos: ")) { list.remove(i); i--; summaries--; }
+				}
+			}
 			while (list.size() > MAX_PER_PAIR) list.remove(0);
 		}
 	}

@@ -84,6 +84,7 @@ public class MobMindMod implements ModInitializer {
 	private int saddleCheckCounter = 15;
 	private int fireAlertCounter = 31;
 	private int floodAlertCounter = 17;
+	private int summaryCounter = 63;
 	/** 生物被挡路累计tick数：mob uuid -> 连续被挡tick计数 */
 	private static final Map<UUID, Integer> BLOCKED_TICKS = new ConcurrentHashMap<>();
 	/** 生物卡住追踪：mob uuid -> [上次位置X, 上次位置Y, 上次位置Z, 连续不动tick数] */
@@ -640,6 +641,10 @@ public class MobMindMod implements ModInitializer {
 			if (++fireAlertCounter >= 40) { // 每2秒检查一次村民火灾呼救
 				fireAlertCounter = 0;
 				MobAiService.tryHouseFireAlert(server);
+			}
+			if (++summaryCounter >= 100) { // Fork pt-BR: a cada 5 s, resume conversas antigas se a IA estiver livre
+				summaryCounter = 0;
+				com.mobmind.ai.ConversationSummarizer.tick();
 			}
 			if (++floodAlertCounter >= 40) { // 每2秒检查一次水冲作物
 				floodAlertCounter = 0;

@@ -58,8 +58,15 @@ public final class MobAiService {
 		return Math.max(2, MobMindConfig.get().historyMessages);
 	}
 	private static final Map<UUID, Long> LAST_REQUEST = new ConcurrentHashMap<>();
-	/** Fork pt-BR: último comentário automático enviado à IA (qualquer mob) */
-	private static volatile long LAST_AUTO_AI = 0;
+	/** Fork pt-BR: dia do jogo da última resposta (data dos resumos de conversa) */
+	private static volatile long currentDay = 1;
+
+	/** Fork pt-BR: há quanto tempo algum jogador falou com algum mob (ms). */
+	public static long msSinceAnyPlayerTalk() {
+		long last = 0;
+		for (long t : LAST_PLAYER_TALK.values()) last = Math.max(last, t);
+		return last == 0 ? Long.MAX_VALUE : System.currentTimeMillis() - last;
+	}
 	/** Fork pt-BR: última vez que cada jogador falou com algum mob (para silenciar eventos automáticos) */
 	private static final Map<UUID, Long> LAST_PLAYER_TALK = new ConcurrentHashMap<>();
 	private static final Map<UUID, Long> LAST_HURT_REACT = new ConcurrentHashMap<>();
@@ -2200,6 +2207,7 @@ public final class MobAiService {
 		com.mobmind.state.MobMemory.add(mob.getUUID(), playerId,
 				"Tentou me enganar numa troca (combinou " + expectedDesc + ", jogou " + actualDesc + ")", MobMindState.gameDay(mob));
 		MobMindState.adjustFriendship(mob, playerId, -25);
+		com.mobmind.behavior.VillageReputation.spread(mob, playerId, -20, "tentou enganar numa troca");
 		long gameTime = mob.level().getLevelData().getGameTime();
 		MobMindState.provoke(mob, playerId, gameTime + 12000); // 激怒10分钟
 		MobMindState.clearOrder(mob);
@@ -2270,16 +2278,11 @@ public final class MobAiService {
 				MobMindMod.LOGGER.debug("[MobMind] Auto event skipped (autoEventsUseAi=false)");
 				return;
 			}
-			if (cfg.isLocalEndpoint() && nowMs - LAST_AUTO_AI < cfg.autoEventMinGapSeconds * 1000L) {
-				MobMindMod.LOGGER.debug("[MobMind] Auto event skipped: min gap");
-				return;
-			}
 			if (!MobMindExecutor.tryAcquireApiSlot()) {
 				MobMindMod.LOGGER.debug("[MobMind] Auto event skipped: AI busy (active={}, waiting={})",
 						MobMindExecutor.activeCalls(), MobMindExecutor.playersWaiting());
 				return;
 			}
-			LAST_AUTO_AI = nowMs;
 		}
 
 		MobMindExecutor.runAsync(() -> {
@@ -2367,6 +2370,7 @@ public final class MobAiService {
 		String action = "none";
 		if (applyActions) {
 			String wanted = reply.action();
+			boolean giftRequested = false;
 			net.minecraft.world.item.Item giftItem = null;
 			int giftCount = 0;
 			if (isPortugueseUi(player.getUUID())) {
@@ -2402,6 +2406,7 @@ public final class MobAiService {
 						}
 						MobMindMod.LOGGER.info("[MobMind] pedido de presente aceito ({}) → action gift", request.item());
 						wanted = "gift";
+						giftRequested = true;
 						GIFT_REQUESTS.remove(key);
 					} else if (request.repliesLeft() <= 1) {
 						GIFT_REQUESTS.remove(key);
@@ -2424,6 +2429,14 @@ public final class MobAiService {
 						wanted = "gift";
 					}
 				}
+			}
+			if (isPortugueseUi(player.getUUID()) && "gift".equals(wanted) && !giftRequested
+					&& MobMindState.friendship(mob, player.getUUID()) < 50) {
+				// Fork pt-BR: presente por conta própria só para quem já é amigo (modelos pequenos
+				// distribuem presente à toa, o que tira o valor do presente e vira fonte de itens grátis)
+				MobMindMod.LOGGER.info("[MobMind] presente espontâneo ignorado: amizade < 50");
+				wanted = "none";
+				giftItem = null;
 			}
 			action = BehaviorActions.apply(mob, player, wanted, giftItem, giftCount);
 		}
@@ -2513,6 +2526,7 @@ public final class MobAiService {
 				}
 			}
 		}
+		currentDay = MobMindState.gameDay(mob);
 		remember(mob.getUUID(), player.getUUID(), "user", lastUserText(mob.getUUID(), player.getUUID()));
 		remember(mob.getUUID(), player.getUUID(), "assistant", reply.say());
 
@@ -2866,7 +2880,7 @@ public final class MobAiService {
 		String situation = PromptPt.situation(new PromptPt.Situation(
 				knownName != null ? knownName : player.getGameProfile().name(), isFemaleSkin(player), friendship, player.isCreative(),
 				mob.getHealth(), mob.getMaxHealth(),
-				com.mobmind.util.WorldSensePt.describe(mob, player),
+				com.mobmind.util.WorldSensePt.describe(mob, player) + villageFameLine(mob, playerId),
 				holding, mob.getTarget() == player,
 				grudges, creativeTaunt, offers))
 				+ (tradeProp != null
@@ -2926,6 +2940,16 @@ public final class MobAiService {
 			return asked;
 		}
 		return pending != null ? pending.item() : null;
+	}
+
+	/** Fork pt-BR: "- Fama dele na vila: bem visto (média 52/100 entre 6 vizinhos)." ou vazio fora de vila. */
+	private static String villageFameLine(Mob mob, java.util.UUID playerId) {
+		try {
+			String fame = com.mobmind.behavior.VillageReputation.fame(mob, playerId);
+			return fame == null ? "" : "- Fama dele na vila: " + fame + ".\n";
+		} catch (Exception e) {
+			return "";
+		}
 	}
 
 	/** Fala sobre comércio: então a lista de vendas do mob entra no pedido. */
@@ -3004,7 +3028,13 @@ public final class MobAiService {
 			return;
 		}
 		MobMindState.recordConversation(entityId, playerId, role, content);
-		MobMindState.trimConversationHistoryChunked(entityId, playerId, memoryLimit());
+		List<MobMindState.ConversationEntry> removed =
+				MobMindState.trimConversationHistoryChunked(entityId, playerId, memoryLimit());
+		if (!removed.isEmpty()) {
+			// Fork pt-BR: o trecho que saiu do histórico vira resumo (lembrança) quando a IA estiver livre
+			ConversationSummarizer.enqueue(entityId, playerId,
+					PersonalityGenerator.generateEnglishName(entityId), removed, currentDay);
+		}
 	}
 
 	private static final Map<String, String> PENDING = new ConcurrentHashMap<>();

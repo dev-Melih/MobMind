@@ -417,6 +417,7 @@ public final class GiftActions {
 	}
 
 	private static void confirmReceived(Mob mob, ServerPlayer player, String itemName, int count, net.minecraft.world.item.Item item) {
+		VillageReputation.spread(mob, player.getUUID(), 8, "deu um presente para");
 		if (!MobMindState.isPlayerPortuguese(player.getUUID())) return;
 		// Promessa cumprida ("vou te trazer 10 trigos" e depois trouxe): lembrança e amizade extra
 		if (item != null && com.mobmind.state.MobMemory.fulfill(mob.getUUID(), player.getUUID(),
@@ -424,6 +425,7 @@ public final class GiftActions {
 			com.mobmind.state.MobMemory.add(mob.getUUID(), player.getUUID(),
 					"Cumpriu a promessa e me trouxe " + itemName, MobMindState.gameDay(mob));
 			MobMindState.adjustFriendship(mob, player.getUUID(), 5);
+			VillageReputation.spread(mob, player.getUUID(), 6, "cumpriu uma promessa feita a");
 		}
 		player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
 				"§a[MobMind] " + mob.getType().getDescription().getString() + " recebeu: §f" + itemName + " ×" + count));
