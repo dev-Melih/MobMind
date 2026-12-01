@@ -55,3 +55,6 @@ CHANGELOG_*.md
 
 # Local distribution / preview copies
 new/
+
+# arquivos temporários do javac
+javac.*.args
