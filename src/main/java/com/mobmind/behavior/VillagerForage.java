@@ -449,7 +449,6 @@ public final class VillagerForage {
 				}
 			}
 		}
-		return false;
 	}
 
 	// ---------- 3. 收作物 ----------
@@ -512,7 +511,6 @@ public final class VillagerForage {
 				}
 			}
 		}
-		return false;
 	}
 
 	/** 根据作物类型返回对应食物（小麦→面包，土豆→烤土豆模拟烤熟，其他直接吃） */
