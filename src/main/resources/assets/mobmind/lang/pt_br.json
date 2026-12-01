@@ -50,7 +50,7 @@
   "hud.mobmind.action": "Ação",
   "status.mobmind.transcribing": "Transcrevendo a voz, aguarde…",
   "status.mobmind.no_sound": "Nenhum som gravado",
-  "status.mobmind.no_target": "Nenhum mob por perto para conversar",
+  "status.mobmind.no_target": "Nenhum mob na mira ou por perto para conversar",
   "status.mobmind.not_clear": "Não entendi, repita por favor",
   "status.mobmind.mic_error": "Falha no microfone: %s",
   "status.mobmind.stt_error": "Falha no reconhecimento de voz: %s",
@@ -80,5 +80,6 @@
   "gui.mobmind.talk.title": "Falar com %s",
   "gui.mobmind.talk.input": "Mensagem",
   "gui.mobmind.talk.hint": "Digite o que quer dizer e aperte Enter…",
+  "status.mobmind.thinking": "%s está pensando... %ss",
   "status.mobmind.recording_cancelled": "Gravação cancelada"
 }

@@ -41,6 +41,7 @@ public class MobMindClient implements ClientModInitializer {
 
 		ClientPlayNetworking.registerGlobalReceiver(MobPackets.ReplyPayload.ID, (payload, context) -> {
 			context.client().execute(() -> {
+				VoiceManager.onReply(payload.entityId());
 				ClientDialogue.recordReply(payload.mobName(), payload.text(), payload.mood(),
 						payload.action(), payload.friendship());
 				// 生物语音合成（仅对自己触发的对话播放）

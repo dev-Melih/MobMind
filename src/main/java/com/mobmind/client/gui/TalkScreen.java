@@ -42,6 +42,10 @@ public class TalkScreen extends Screen {
 			if (!text.isEmpty()) {
 				ClientDialogue.recordPlayerSpeech(text);
 				ClientPlayNetworking.send(new MobPackets.SpeakPayload(entityId, text));
+				var mc = net.minecraft.client.Minecraft.getInstance();
+				if (mc.level != null && mc.level.getEntity(entityId) instanceof net.minecraft.world.entity.Mob mob) {
+					com.mobmind.client.VoiceManager.onTextSent(mob);
+				}
 			}
 			this.onClose();
 			return true;

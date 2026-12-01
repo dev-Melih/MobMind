@@ -31,6 +31,12 @@ public final class GiftActions {
 
 	private static final Map<UUID, Long> LAST_GIFT_REACT = new ConcurrentHashMap<>();
 	private static final long COOLDOWN_MS = 1000;
+	/**
+	 * Fork pt-BR: distâncias para entregar itens. Antes era preciso estar colado (1,5 bloco do mob
+	 * e o item a 1,5 dele); jogar com Q normalmente cai a 2–3 blocos e o mob não recebia.
+	 */
+	private static final double GIVE_REACH = 4.0;
+	private static final double ITEM_REACH = 2.0;
 
 	public static void tick(MinecraftServer server) {
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
@@ -40,13 +46,13 @@ public final class GiftActions {
 			long gameTime = level.getLevelData().getGameTime();
 
 			// 扫描玩家周围3格内的掉落物（必须贴脸/靠在一起才接收）
-			for (ItemEntity ie : level.getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(3.0))) {
+			for (ItemEntity ie : level.getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(GIVE_REACH + 1.5))) {
 				if (!(ie.getOwner() instanceof ServerPlayer owner) || owner != player) continue;
 				if (ie.getItem().isEmpty()) continue;
 				// 交易物品不作为礼物处理，但如果有活跃交易约定的生物在附近，主动帮它接收（解决女巫等无拾取AI生物的问题）
 				if (BarterActions.isBarterItemForPlayer(player, ie.getItem().getItem())) {
 					Mob barterMob = findNearbyBarterMob(level, ie, player);
-					if (barterMob != null && player.distanceTo(barterMob) <= 2.0) {
+					if (barterMob != null && player.distanceTo(barterMob) <= GIVE_REACH) {
 						BarterActions.tryAcceptBarterItem(barterMob, player, ie.getItem(), ie);
 					}
 					continue;
@@ -63,7 +69,7 @@ public final class GiftActions {
 				// 1. 箭：增加远程武器弹药（贴脸）
 			if (isAmmo(stack)) {
 				Mob ammoMob = findNearbyAmmoRecipient(level, ie, player, gameTime);
-				if (ammoMob != null && player.distanceTo(ammoMob) <= 1.5
+				if (ammoMob != null && player.distanceTo(ammoMob) <= GIVE_REACH
 						&& !MobMindState.hasActiveBarterDeal(ammoMob, player.getUUID())) {
 						Long last = LAST_GIFT_REACT.get(ammoMob.getUUID());
 						if (last == null || now - last >= COOLDOWN_MS) {
@@ -79,7 +85,7 @@ public final class GiftActions {
 				// 2. 不死图腾（贴脸）
 				if (stack.is(net.minecraft.world.item.Items.TOTEM_OF_UNDYING)) {
 					Mob totemMob = findNearbyWeaponRecipient(level, ie, player, gameTime);
-					if (totemMob != null && player.distanceTo(totemMob) <= 1.5
+					if (totemMob != null && player.distanceTo(totemMob) <= GIVE_REACH
 							&& !MobMindState.hasActiveBarterDeal(totemMob, player.getUUID())) {
 						Long last = LAST_GIFT_REACT.get(totemMob.getUUID());
 						if (last == null || now - last >= COOLDOWN_MS) {
@@ -96,7 +102,7 @@ public final class GiftActions {
 				boolean isEquip = WeaponAttackGoal.isWeapon(stack) || isShield(stack) || isArmor(stack);
 				if (isEquip) {
 					Mob equipMob = findNearbyWeaponRecipient(level, ie, player, gameTime);
-					if (equipMob != null && player.distanceTo(equipMob) <= 1.5
+					if (equipMob != null && player.distanceTo(equipMob) <= GIVE_REACH
 							&& !MobMindState.hasActiveBarterDeal(equipMob, player.getUUID())) {
 						Long last = LAST_GIFT_REACT.get(equipMob.getUUID());
 						if (last == null || now - last >= COOLDOWN_MS) {
@@ -120,7 +126,7 @@ public final class GiftActions {
 				// 4. 食物/普通礼物（贴脸1.5格内）
 				Mob mob = findNearbyGiftRecipient(level, ie, player, gameTime);
 				if (mob == null) continue;
-				if (player.distanceTo(mob) > 1.5) continue;
+				if (player.distanceTo(mob) > GIVE_REACH) continue;
 				if (MobMindState.hasActiveBarterDeal(mob, player.getUUID())) continue;
 
 				Long last = LAST_GIFT_REACT.get(mob.getUUID());
@@ -137,7 +143,7 @@ public final class GiftActions {
 	}
 
 	private static Mob findNearbyGiftRecipient(ServerLevel level, ItemEntity ie, ServerPlayer player, long gameTime) {
-		List<Mob> nearby = level.getEntitiesOfClass(Mob.class, ie.getBoundingBox().inflate(1.5),
+		List<Mob> nearby = level.getEntitiesOfClass(Mob.class, ie.getBoundingBox().inflate(ITEM_REACH),
 				m -> {
 					if (!m.isAlive()) return false;
 					if (!shouldInterceptDrops(m)) return false; // 铁傀儡/雪傀儡/铜傀儡不拦截掉落物
@@ -155,7 +161,7 @@ public final class GiftActions {
 
 	/** 查找附近有活跃交易约定的生物（用于主动帮无拾取AI的生物接收交易物品） */
 	private static Mob findNearbyBarterMob(ServerLevel level, ItemEntity ie, ServerPlayer player) {
-		List<Mob> nearby = level.getEntitiesOfClass(Mob.class, ie.getBoundingBox().inflate(1.5),
+		List<Mob> nearby = level.getEntitiesOfClass(Mob.class, ie.getBoundingBox().inflate(ITEM_REACH),
 				m -> m.isAlive() && MobMindState.hasActiveBarterDeal(m, player.getUUID()));
 		if (nearby.isEmpty()) return null;
 		nearby.sort(java.util.Comparator.comparingDouble(m -> m.distanceToSqr(ie)));
@@ -164,7 +170,7 @@ public final class GiftActions {
 
 	/** 查找附近可以接收箭矢的生物：必须持有弓/弩，不检查canHoldItem（箭进入MobMind弹药系统，不是手持物品） */
 	private static Mob findNearbyAmmoRecipient(ServerLevel level, ItemEntity ie, ServerPlayer player, long gameTime) {
-		List<Mob> nearby = level.getEntitiesOfClass(Mob.class, ie.getBoundingBox().inflate(1.5),
+		List<Mob> nearby = level.getEntitiesOfClass(Mob.class, ie.getBoundingBox().inflate(ITEM_REACH),
 				m -> {
 					if (!m.isAlive()) return false;
 					if (!canUseEquipment(m)) return false;
@@ -184,7 +190,7 @@ public final class GiftActions {
 	}
 
 	private static Mob findNearbyWeaponRecipient(ServerLevel level, ItemEntity ie, ServerPlayer player, long gameTime) {
-		List<Mob> nearby = level.getEntitiesOfClass(Mob.class, ie.getBoundingBox().inflate(1.5),
+		List<Mob> nearby = level.getEntitiesOfClass(Mob.class, ie.getBoundingBox().inflate(ITEM_REACH),
 				m -> {
 					if (!m.isAlive()) return false;
 					if (!canUseEquipment(m)) return false;
@@ -359,6 +365,7 @@ public final class GiftActions {
 			MobMindState.addStoredFood(mob, count);
 			mob.setPersistenceRequired();
 			ie.discard();
+			confirmReceived(mob, player, foodName, count);
 			if (PersonaRegistry.supports(mob)) {
 				MobMindState.adjustFriendship(mob, player.getUUID(), 3);
 				MobAiService.onFoodStored(mob, player, foodName, count);
@@ -372,6 +379,7 @@ public final class GiftActions {
 		mob.level().playSound(null, mob.getX(), mob.getY(), mob.getZ(),
 				SoundEvents.GENERIC_EAT, SoundSource.NEUTRAL, 1.0f, 1.0f);
 		shrinkOrRemove(ie, 1);
+		confirmReceived(mob, player, foodName, 1);
 		if (PersonaRegistry.supports(mob)) {
 			MobMindState.adjustFriendship(mob, player.getUUID(), 3);
 			MobAiService.onFoodFed(mob, player, foodName, heal);
@@ -394,10 +402,20 @@ public final class GiftActions {
 		} else {
 			ie.discard();
 		}
+		confirmReceived(mob, player, giftName, giftCount);
 		if (PersonaRegistry.supports(mob)) {
 			MobMindState.adjustFriendship(mob, player.getUUID(), 5);
 			MobAiService.onGiftReceived(mob, player, giftName, giftCount);
 		}
+	}
+
+	/** Fork pt-BR: aviso imediato no chat de que o mob recebeu, antes mesmo da IA responder. */
+	private static void confirmReceived(Mob mob, ServerPlayer player, String itemName, int count) {
+		if (!MobMindState.isPlayerPortuguese(player.getUUID())) return;
+		player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+				"§a[MobMind] " + mob.getType().getDescription().getString() + " recebeu: §f" + itemName + " ×" + count));
+		com.mobmind.state.MobMemory.add(mob.getUUID(), player.getUUID(),
+				"Me deu de presente " + count + " " + itemName, MobMindState.gameDay(mob));
 	}
 
 	private static void shrinkOrRemove(ItemEntity ie, int count) {

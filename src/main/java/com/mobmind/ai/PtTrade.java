@@ -261,6 +261,41 @@ public final class PtTrade {
 		return prop;
 	}
 
+	// ---------- fala do mob → presente ----------
+
+	/** O mob entregando algo agora: "toma", "aqui está", "pode ficar", "um presente pra você". */
+	private static final Pattern OFFER = Pattern.compile(
+			"\\b(toma|tome|toma ai|aqui esta|aqui estao|aqui tem|aqui vai|pode ficar|fica com|fique com|te dou|te dei|vou te dar|"
+					+ "te trouxe|de presente|um presente|presentinho|leva isso|leva esse|leva essa|pega isso|pega esse|pega essa|pegue)\\b");
+	/** Condição ou recusa na mesma frase: não é entrega ("te dou se você...", "não vou te dar"). */
+	private static final Pattern NOT_NOW = Pattern.compile("\\b(se|nao|nunca|jamais|quando|depois|talvez|primeiro)\\b");
+
+	/**
+	 * Item que o mob diz estar entregando na própria fala, ou null.
+	 * Ex.: "Toma, dois pães quentinhos pra você!" → 2 bread. "Pode ficar com essa maçã" → 1 apple.
+	 * Frases condicionais ou negativas não contam.
+	 */
+	public static Item offeredItem(String say) {
+		if (say == null || say.isBlank()) return null;
+		for (String sentence : say.split("[.!?;\n]+")) {
+			String n = " " + norm(sentence) + " ";
+			if (!OFFER.matcher(n).find() || NOT_NOW.matcher(n).find()) continue;
+			List<Item> items = findItems(sentence);
+			if (!items.isEmpty()) return items.get(0);
+		}
+		return null;
+	}
+
+	/** O mob disse que está dando algo, mesmo sem dizer o quê ("toma, um presente pra você")? */
+	public static boolean offersSomething(String say) {
+		if (say == null || say.isBlank()) return false;
+		for (String sentence : say.split("[.!?;\n]+")) {
+			String n = " " + norm(sentence) + " ";
+			if (OFFER.matcher(n).find() && !NOT_NOW.matcher(n).find()) return true;
+		}
+		return false;
+	}
+
 	/** Texto curto da proposta para a IA: "ele te dá 1 diamond; você daria 30 bread" */
 	public static String describe(Proposal p) {
 		return "ele te dá " + list(p.gives()) + "; você daria " + list(p.takes());

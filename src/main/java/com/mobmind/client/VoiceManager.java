@@ -56,6 +56,49 @@ public final class VoiceManager {
 
 	private static boolean holdStarted = false;
 
+	/** Fork pt-BR: mob escolhido quando a gravação começou (não muda se ele andar ou você virar a câmera). */
+	private static Mob lockedTarget = null;
+	/** Último mob com quem o jogador falou (preferido quando a mira não aponta para ninguém). */
+	private static Mob lastPartner = null;
+	private static long lastPartnerMs = 0;
+	/** Mob que está pensando na resposta, e desde quando (para o aviso "pensando..." no canto da tela). */
+	private static Mob thinkingMob = null;
+	private static long thinkingSinceMs = 0;
+
+	/** Nome do mob que está ouvindo agora (para o HUD), ou "" */
+	public static String targetName() {
+		Mob t = state == State.RECORDING || state == State.TRANSCRIBING ? lockedTarget : null;
+		return t == null ? "" : t.getDisplayName().getString();
+	}
+
+	/** Aviso "Aldeão está pensando... 12s" enquanto a resposta não chega (até 90 s), ou "" */
+	public static String thinkingStatus() {
+		if (thinkingMob == null) return "";
+		long sec = (System.currentTimeMillis() - thinkingSinceMs) / 1000;
+		if (sec > 90 || !thinkingMob.isAlive()) {
+			thinkingMob = null;
+			return "";
+		}
+		return Component.translatable("status.mobmind.thinking", thinkingMob.getDisplayName().getString(), sec).getString();
+	}
+
+	/** Chamado quando chega a resposta de um mob: some o aviso "pensando...". */
+	public static void onReply(int entityId) {
+		if (thinkingMob != null && thinkingMob.getId() == entityId) thinkingMob = null;
+	}
+
+	/** Chamado quando o jogador manda texto pela tela de conversa (também mostra "pensando..."). */
+	public static void onTextSent(Mob mob) {
+		markThinking(mob);
+	}
+
+	private static void markThinking(Mob mob) {
+		thinkingMob = mob;
+		thinkingSinceMs = System.currentTimeMillis();
+		lastPartner = mob;
+		lastPartnerMs = thinkingSinceMs;
+	}
+
 	public static void toggle(Minecraft mc) {
 		if (mc.player == null || mc.level == null) return;
 		switch (state) {
@@ -75,6 +118,8 @@ public final class VoiceManager {
 		capture.stop(); // descarta o áudio
 		state = State.IDLE;
 		holdStarted = false;
+		sendListen(lockedTarget, false);
+		lockedTarget = null;
 		status(Component.translatable("status.mobmind.recording_cancelled").getString(), 2000);
 		com.mobmind.MobMindMod.LOGGER.info("[MobMind][voz] gravação cancelada pelo jogador");
 	}
@@ -103,9 +148,17 @@ public final class VoiceManager {
 			chat(mc, "§7" + Component.translatable("status.mobmind.stt_not_configured").getString());
 			return;
 		}
+		// Fork pt-BR: escolhe o mob AGORA e trava; ele fica parado ouvindo enquanto você fala
+		Mob target = pickTarget(mc);
+		if (target == null) {
+			status(Component.translatable("status.mobmind.no_target").getString(), 2500);
+			return;
+		}
 		try {
 			capture.start();
 			state = State.RECORDING;
+			lockedTarget = target;
+			sendListen(target, true);
 		} catch (Exception e) {
 			chat(mc, "§c" + Component.translatable("status.mobmind.mic_error", e.getMessage()).getString());
 		}
@@ -114,12 +167,19 @@ public final class VoiceManager {
 	private static void stopAndSend(Minecraft mc) {
 		byte[] wav = capture.stop();
 		state = State.IDLE;
+		Mob locked = lockedTarget;
 		if (wav == null) {
+			sendListen(locked, false);
+			lockedTarget = null;
 			status(Component.translatable("status.mobmind.no_sound").getString(), 2000);
 			return;
 		}
-		Mob target = pickTarget(mc);
+		// Usa o mob travado no começo da gravação, se ainda estiver por perto; senão procura de novo
+		Mob target = locked != null && locked.isAlive() && mc.player != null
+				&& locked.distanceTo(mc.player) <= MobMindConfig.get().interactRadius * 2 + 8
+				? locked : pickTarget(mc);
 		if (target == null) {
+			lockedTarget = null;
 			status(Component.translatable("status.mobmind.no_target").getString(), 2500);
 			return;
 		}
@@ -136,16 +196,21 @@ public final class VoiceManager {
 						LocalVoice.sttKind(MobMindConfig.get()), text);
 				mc.execute(() -> {
 					state = State.IDLE;
+					lockedTarget = null;
 					if (text.isBlank()) {
+						sendListen(target, false);
 						status(Component.translatable("status.mobmind.not_clear").getString(), 2500);
 						return;
 					}
 					ClientDialogue.recordPlayerSpeech(text);
 					ClientPlayNetworking.send(new MobPackets.SpeakPayload(target.getId(), text));
+					markThinking(target);
 				});
 			} catch (Exception e) {
 				mc.execute(() -> {
 					state = State.IDLE;
+					lockedTarget = null;
+					sendListen(target, false);
 					status(Component.translatable("status.mobmind.stt_error", e.getMessage()).getString(), 4000);
 				});
 			}
@@ -188,10 +253,57 @@ public final class VoiceManager {
 		return out;
 	}
 
+	/** Avisa o servidor para segurar (ou soltar) o mob enquanto o jogador grava. */
+	private static void sendListen(Mob mob, boolean listening) {
+		if (mob == null) return;
+		try {
+			ClientPlayNetworking.send(new MobPackets.ListenPayload(mob.getId(), listening));
+		} catch (Exception ignored) {
+			// servidor sem o mod: só não segura o mob
+		}
+	}
+
+	/**
+	 * Fork pt-BR: mob para o qual o jogador está olhando, até o dobro do raio de conversa (24 blocos
+	 * com o padrão), com linha de visão. A mira do jogo só alcança ~3 blocos, então além disso
+	 * escolhemos o mob mais alinhado com a direção da câmera (até ~12°).
+	 */
+	private static Mob aimedMob(Minecraft mc, double range) {
+		var player = mc.player;
+		var eye = player.getEyePosition();
+		var look = player.getViewVector(1.0F).normalize();
+		List<Mob> mobs = mc.level.getEntitiesOfClass(Mob.class, player.getBoundingBox().inflate(range),
+				m -> m.isAlive() && com.mobmind.persona.PersonaRegistry.supports(m));
+		Mob best = null;
+		double bestCos = 0.978; // ~12°
+		for (Mob m : mobs) {
+			var to = m.getBoundingBox().getCenter().subtract(eye);
+			double dist = to.length();
+			if (dist > range || dist < 0.01) continue;
+			// mobs grandes ou muito perto ganham um pouco mais de tolerância
+			double tolerance = Math.min(0.05, m.getBbWidth() / (2.0 * dist) * 0.5);
+			double cos = to.normalize().dot(look) + tolerance;
+			if (cos > bestCos && player.hasLineOfSight(m)) {
+				bestCos = cos;
+				best = m;
+			}
+		}
+		return best;
+	}
+
 	/** 目标生物：优先准星指向的生物，否则取范围内最近的（仅设定包内的生物可对话） */
 	public static Mob pickTarget(Minecraft mc) {
 		if (mc.player == null || mc.level == null) return null;
 		int radius = MobMindConfig.get().interactRadius;
+		// Fork pt-BR: 1) mob na mira (de longe também); 2) último com quem falou, se ainda perto (2 min);
+		// 3) o mais próximo dentro do raio
+		Mob aimed = aimedMob(mc, radius * 2.0);
+		if (aimed != null) return aimed;
+		if (lastPartner != null && lastPartner.isAlive() && lastPartner.level() == mc.level
+				&& System.currentTimeMillis() - lastPartnerMs < 120_000
+				&& lastPartner.distanceTo(mc.player) <= radius) {
+			return lastPartner;
+		}
 		Entity crosshair = mc.crosshairPickEntity;
 		if (crosshair instanceof Mob mob && mob.isAlive() && com.mobmind.persona.PersonaRegistry.supports(mob)) {
 			if (isEnderDragon(mob)) {

@@ -31,6 +31,14 @@ public final class BehaviorActions {
 
 	/** 应用动作，返回实际生效的动作名 */
 	public static String apply(Mob mob, Player player, String action) {
+		return apply(mob, player, action, null, 0);
+	}
+
+	/**
+	 * Fork pt-BR: giftItem/giftCount = item que o mob disse na fala que vai dar ("toma, 2 pães").
+	 * Se vier preenchido, o presente é esse item (com limites); senão, um aleatório da lista do mob.
+	 */
+	public static String apply(Mob mob, Player player, String action, net.minecraft.world.item.Item giftItem, int giftCount) {
 		if (!isValid(action)) action = "none";
 		Level level = mob.level();
 		long now = level.getLevelData().getGameTime();
@@ -51,11 +59,17 @@ public final class BehaviorActions {
 				if (MobMindState.hasActiveBarterDeal(mob, player.getUUID())) {
 					return "none";
 				}
-				ItemStack given = dropGiftFor(mob, player);
-				if (given != null && !given.isEmpty()) {
-					com.mobmind.state.MobMemory.add(mob.getUUID(), player.getUUID(),
-							"Eu dei a ele de presente " + given.getCount() + " " + given.getHoverName().getString(),
-							com.mobmind.state.MobMindState.gameDay(mob));
+				ItemStack given = giveChosenGift(mob, player, giftItem, giftCount);
+				if (given == null || given.isEmpty()) {
+					return "none"; // deu presente há pouco: não dá outro
+				}
+				com.mobmind.state.MobMemory.add(mob.getUUID(), player.getUUID(),
+						"Eu dei a ele de presente " + given.getCount() + " " + given.getHoverName().getString(),
+						com.mobmind.state.MobMindState.gameDay(mob));
+				if (MobMindState.isPlayerPortuguese(player.getUUID())) {
+					player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+							"§a[MobMind] " + mob.getType().getDescription().getString() + " te deu: §f"
+									+ given.getHoverName().getString() + " ×" + given.getCount()));
 				}
 			}
 			case "attack" -> {
@@ -75,8 +89,13 @@ public final class BehaviorActions {
 
 	/** 让生物给玩家丢出一个礼物 */
 	public static ItemStack dropGiftFor(Mob mob, Player player) {
-		Level level = mob.level();
 		ItemStack gift = giftFor(mob, mob.getRandom());
+		throwToPlayer(mob, player, gift);
+		return gift;
+	}
+
+	private static void throwToPlayer(Mob mob, Player player, ItemStack gift) {
+		Level level = mob.level();
 		ItemEntity drop = new ItemEntity(level, mob.getX(), mob.getY() + 0.5, mob.getZ(), gift.copy());
 		// 给物品一个朝玩家方向的初速度，让礼物"丢"向玩家
 		double dx = player.getX() - mob.getX();
@@ -91,7 +110,6 @@ public final class BehaviorActions {
 			MobMindState.markRewardItem(drop.getUUID(), gameTime);
 		}
 		level.addFreshEntity(drop);
-		return gift;
 	}
 
 	/** 让生物在附近丢出一个礼物 */
@@ -113,6 +131,12 @@ public final class BehaviorActions {
 	}
 
 	private static ItemStack giftFor(Mob mob, RandomSource random) {
+		List<ItemStack> candidates = giftCandidates(mob, random);
+		return candidates.get(random.nextInt(candidates.size()));
+	}
+
+	/** Lista de presentes possíveis deste mob (nunca vazia). */
+	private static List<ItemStack> giftCandidates(Mob mob, RandomSource random) {
 		List<ItemStack> candidates = new ArrayList<>();
 		String id = getEntityId(mob);
 
@@ -395,14 +419,71 @@ public final class BehaviorActions {
 			}
 		}
 
-		if (candidates.isEmpty()) {
-			return new ItemStack(Items.STICK);
-		}
 		// 过滤空物品
 		candidates.removeIf(ItemStack::isEmpty);
 		if (candidates.isEmpty()) {
-			return new ItemStack(Items.APPLE);
+			candidates.add(new ItemStack(Items.APPLE));
 		}
-		return candidates.get(random.nextInt(candidates.size()));
+		return candidates;
+	}
+
+	// ---------- Fork pt-BR: presente escolhido pela fala do mob ----------
+
+	/** Um presente por mob/jogador a cada 3 minutos (evita "farmar" presentes conversando). */
+	private static final long GIFT_COOLDOWN_MS = 180_000;
+	private static final java.util.Map<String, Long> LAST_MOB_GIFT = new java.util.concurrent.ConcurrentHashMap<>();
+
+	/**
+	 * Escolhe o presente: o item que o mob disse que vai dar ("toma, 2 pães pra você"), se fizer
+	 * sentido para ele (está na lista de presentes deste tipo de mob ou no inventário dele);
+	 * senão, um presente aleatório da lista. A quantidade é limitada para não virar fonte infinita.
+	 */
+	public static ItemStack chooseGift(Mob mob, net.minecraft.world.item.Item wanted, int count) {
+		RandomSource random = mob.getRandom();
+		if (wanted != null && wanted != Items.AIR) {
+			int asked = Math.max(1, count);
+			for (ItemStack c : giftCandidates(mob, random)) {
+				if (c.is(wanted)) {
+					int max = Math.min(16, Math.max(4, c.getCount() * 2));
+					return new ItemStack(wanted, Math.min(asked, max));
+				}
+			}
+			if (mob instanceof net.minecraft.world.entity.npc.InventoryCarrier carrier) {
+				var inv = carrier.getInventory();
+				int have = 0;
+				for (int i = 0; i < inv.getContainerSize(); i++) {
+					if (inv.getItem(i).is(wanted)) have += inv.getItem(i).getCount();
+				}
+				int give = Math.min(Math.min(asked, have), 16);
+				if (give > 0) {
+					int left = give;
+					for (int i = 0; i < inv.getContainerSize() && left > 0; i++) {
+						ItemStack st = inv.getItem(i);
+						if (!st.is(wanted)) continue;
+						int take = Math.min(left, st.getCount());
+						st.shrink(take);
+						left -= take;
+					}
+					return new ItemStack(wanted, give);
+				}
+			}
+		}
+		return giftFor(mob, random);
+	}
+
+	/**
+	 * Dá um presente ao jogador, respeitando o intervalo entre presentes.
+	 * Retorna o item dado, ou null se ainda está no intervalo ou há troca em andamento.
+	 */
+	public static ItemStack giveChosenGift(Mob mob, Player player, net.minecraft.world.item.Item wanted, int count) {
+		String key = mob.getUUID() + ":" + player.getUUID();
+		long now = System.currentTimeMillis();
+		Long last = LAST_MOB_GIFT.get(key);
+		if (last != null && now - last < GIFT_COOLDOWN_MS) return null;
+		if (MobMindState.hasActiveBarterDeal(mob, player.getUUID())) return null;
+		LAST_MOB_GIFT.put(key, now);
+		ItemStack gift = chooseGift(mob, wanted, count);
+		throwToPlayer(mob, player, gift);
+		return gift;
 	}
 }

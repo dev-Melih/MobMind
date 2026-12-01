@@ -291,7 +291,7 @@ public final class MobAiService {
 		}
 		int base = MobMindConfig.get().interactRadius;
 		boolean flying = !mob.onGround() && isFlyingEntityType(mob);
-		int limit = flying ? base + 48 : base + 10;
+		int limit = flying ? base + 48 : base + 16;
 		return mob.distanceTo(player) <= limit;
 	}
 
@@ -303,6 +303,18 @@ public final class MobAiService {
 				|| id.equals("minecraft:parrot") || id.equals("minecraft:vex")
 				|| id.equals("minecraft:ender_dragon")
 				|| id.equals("minecraft:ghast") || id.equals("minecraft:happy_ghast");
+	}
+
+	/** Fork pt-BR: o jogador começou a gravar uma fala para este mob (segura ele parado) ou cancelou. */
+	public static void handleListen(ServerPlayer player, int entityId, boolean listening) {
+		Entity e = player.level().getEntity(entityId);
+		if (!(e instanceof Mob mob) || !mob.isAlive()) return;
+		if (!listening) {
+			com.mobmind.behavior.ListenHold.release(mob);
+			return;
+		}
+		if (!PersonaRegistry.supports(mob) || !withinTalkRange(mob, player)) return;
+		com.mobmind.behavior.ListenHold.hold(mob, player, com.mobmind.behavior.ListenHold.WHILE_RECORDING_MS);
 	}
 
 	public static void handleSpeak(ServerPlayer player, int entityId, String rawText) {
@@ -406,16 +418,16 @@ public final class MobAiService {
 
 	/** 跟随邀请话术（中英） */
 	private static final java.util.regex.Pattern FOLLOW_INVITE = java.util.regex.Pattern
-			.compile("(跟我来|跟我走|跟着我|跟我去|跟我过|一起来|一起走|带你去|带你看|带你去看|过来看看|来看一下|来这边|陪我去|陪我走|陪我看看|follow me|come with me|come here|let's go|go with me)");
+			.compile("(?iu)(跟我来|跟我走|跟着我|跟我去|跟我过|一起来|一起走|带你去|带你看|带你去看|过来看看|来看一下|来这边|陪我去|陪我走|陪我看看|follow me|come with me|come here|let's go|go with me|me segue|me siga|siga-me|segue eu|vem comigo|venha comigo|vem cá|vem ca|me acompanha|me acompanhe|bora comigo|vamos juntos)");
 	/** 展示作品求点评话术（中英） */
 	private static final java.util.regex.Pattern SHOW_INTENT = java.util.regex.Pattern
-			.compile("(看我[建盖造搭做]的|看看我[建盖造搭做]的|我[建盖造搭做]了|给大家看看|给大家看|点评一下|评价一下|看看这个|欣赏一下|我的作品|我的建筑|好看吗|漂亮吗|look at what i built|check out my build|rate my build|what do you think of my)");
+			.compile("(?iu)(看我[建盖造搭做]的|看看我[建盖造搭做]的|我[建盖造搭做]了|给大家看看|给大家看|点评一下|评价一下|看看这个|欣赏一下|我的作品|我的建筑|好看吗|漂亮吗|look at what i built|check out my build|rate my build|what do you think of my|olha o que eu construí|olha o que eu construi|olha o que eu fiz|olha minha casa|olha a minha casa|olha minha construção|olha minha construcao|o que acha da minha|o que você acha da minha|o que voce acha da minha|avalia minha|gostou da minha)");
 	/** 向围观群众展示（中英） */
 	private static final java.util.regex.Pattern SHOW_ALL = java.util.regex.Pattern
-			.compile("(大家|所有人|大伙|各位|everyone|everybody|all of you|guys)");
+			.compile("(?iu)(大家|所有人|大伙|各位|everyone|everybody|all of you|guys|todo mundo|pessoal|galera|vocês todos|voces todos)");
 	/** 主动解除跟随话术（中英） */
 	private static final java.util.regex.Pattern UNFOLLOW = java.util.regex.Pattern
-			.compile("(别跟|不要跟|不用跟|不跟了|别跟着我|别跟过来|走开|你回去|待着别动|停下|不用你|散了吧|自己去玩|stop following|don't follow|go away|stay here|wait here)");
+			.compile("(?iu)(别跟|不要跟|不用跟|不跟了|别跟着我|别跟过来|走开|你回去|待着别动|停下|不用你|散了吧|自己去玩|stop following|don't follow|go away|stay here|wait here|para de me seguir|pare de me seguir|não me segue|nao me segue|fica aqui|fique aqui|espera aqui|espere aqui|vai embora)");
 
 	// ---------- 入口：生物被打反应 ----------
 
@@ -986,8 +998,6 @@ public final class MobAiService {
 		Long last = LAST_GIFT_REACT.get(mob.getUUID());
 		if (last != null && now - last < 5000) return; // 5秒冷却
 		LAST_GIFT_REACT.put(mob.getUUID(), now);
-		com.mobmind.state.MobMemory.add(mob.getUUID(), playerId,
-				"Me deu de presente " + count + " " + itemName, MobMindState.gameDay(mob));
 		respond(player, mob, isEnglishUi(playerId)
 				? "(Player " + player.getGameProfile().name() + " gave you " + count + " " + itemName + "(s). You accepted it. Express thanks or happiness in character)"
 				: "（玩家" + player.getGameProfile().name() + "送给你" + count + "个" + itemName + "，你收下了。用符合你性格的方式表达感谢或开心）", false);
@@ -2224,6 +2234,8 @@ public final class MobAiService {
 		long nowMs = System.currentTimeMillis();
 		if (fromPlayer) {
 			LAST_PLAYER_TALK.put(player.getUUID(), nowMs);
+			// Fork pt-BR: fica parado olhando para o jogador enquanto pensa na resposta
+			com.mobmind.behavior.ListenHold.hold(mob, player, com.mobmind.behavior.ListenHold.WHILE_THINKING_MS);
 		}
 		if (!fromPlayer) {
 			// Fork pt-BR: com IA local, eventos automáticos ficam quietos logo depois de o jogador falar,
@@ -2257,8 +2269,10 @@ public final class MobAiService {
 					return;
 				}
 				if (!got) {
-					server.execute(() -> sendSystem(player,
-							net.minecraft.network.chat.Component.translatable("status.mobmind.api_busy")));
+					server.execute(() -> {
+						com.mobmind.behavior.ListenHold.release(mob);
+						sendSystem(player, net.minecraft.network.chat.Component.translatable("status.mobmind.api_busy"));
+					});
 					return;
 				}
 				long waited = System.currentTimeMillis() - waitStart;
@@ -2280,6 +2294,7 @@ public final class MobAiService {
 				String logMsg = e.getMessage() != null ? e.getMessage() : e.getClass().getName();
 				MobMindMod.LOGGER.warn("[MobMind] AI call failed: {}", logMsg, e);
 				server.execute(() -> {
+					com.mobmind.behavior.ListenHold.release(mob);
 					// 始终向玩家显示错误提示（10秒冷却防刷屏）
 					long now = System.currentTimeMillis();
 					Long lastErr = LAST_ERROR_NOTIFY.get(player.getUUID());
@@ -2320,7 +2335,33 @@ public final class MobAiService {
 		int friendship = MobMindState.adjustFriendship(mob, player.getUUID(), delta);
 		String action = "none";
 		if (applyActions) {
-			action = BehaviorActions.apply(mob, player, reply.action());
+			String wanted = reply.action();
+			net.minecraft.world.item.Item giftItem = null;
+			int giftCount = 0;
+			if (isPortugueseUi(player.getUUID())) {
+				// Fork pt-BR: se o mob diz na fala que está dando algo ("toma, 2 pães pra você"),
+				// entrega de verdade esse item (o modelo pequeno às vezes esquece action=gift).
+				// Não vale no meio de uma negociação, para não confundir com a troca.
+				String key = mob.getUUID() + ":" + player.getUUID();
+				boolean tradeTalk = reply.barter() != null || PENDING_PROPOSALS.containsKey(key)
+						|| PtTrade.parse(lastUserText(mob.getUUID(), player.getUUID())) != null;
+				if (!tradeTalk) {
+					PtTrade.Item offered = PtTrade.offeredItem(reply.say());
+					if (offered != null) {
+						List<ItemCatalog.MatchedItem> m = toMatched(List.of(offered));
+						if (!m.isEmpty()) {
+							giftItem = m.get(0).item();
+							giftCount = m.get(0).count();
+						}
+					}
+					if ((offered != null || PtTrade.offersSomething(reply.say()))
+							&& ("none".equals(wanted) || "stay".equals(wanted))) {
+						MobMindMod.LOGGER.info("[MobMind] fala oferece presente ({}) → action gift", offered);
+						wanted = "gift";
+					}
+				}
+			}
+			action = BehaviorActions.apply(mob, player, wanted, giftItem, giftCount);
 		}
 		Bargain bargain = reply.bargain();
 		Barter ptBarter = null;
@@ -2431,6 +2472,16 @@ public final class MobAiService {
 
 		// 说话时高亮 3 秒，方便玩家从一群生物里找到说话者
 		MobMindState.glowFor(mob, mob.level().getLevelData().getGameTime(), 60);
+
+		// Fork pt-BR: depois de responder, fica mais uns segundos olhando para o jogador
+		// (tempo de ler/ouvir); se a resposta é seguir, fugir ou atacar, solta na hora
+		if (com.mobmind.behavior.ListenHold.isHeld(mob)) {
+			if ("follow".equals(action) || "flee".equals(action) || "attack".equals(action)) {
+				com.mobmind.behavior.ListenHold.release(mob);
+			} else {
+				com.mobmind.behavior.ListenHold.afterReply(mob, player, reply.say());
+			}
+		}
 	}
 
 	// ---------- 提示词 ----------

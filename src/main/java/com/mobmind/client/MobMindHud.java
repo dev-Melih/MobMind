@@ -128,13 +128,21 @@ public class MobMindHud implements HudElement {
 
 		// 麦克风状态（右上角）
 		VoiceManager.State state = VoiceManager.state();
-		if (state != VoiceManager.State.IDLE || !VoiceManager.statusMessage().isEmpty()) {
+		String thinking = VoiceManager.thinkingStatus();
+		if (state != VoiceManager.State.IDLE || !VoiceManager.statusMessage().isEmpty() || !thinking.isEmpty()) {
 			String text;
 			int color;
+			// Fork pt-BR: mostra com quem você está falando e quanto tempo o mob está pensando
+			String who = VoiceManager.targetName();
+			String suffix = who.isEmpty() ? "" : " → " + who;
 			switch (state) {
-				case RECORDING -> { text = Component.translatable("hud.mobmind.recording").getString(); color = 0xFFFF5555; }
-				case TRANSCRIBING -> { text = Component.translatable("hud.mobmind.transcribing").getString(); color = 0xFFFFFF55; }
-				default -> { text = VoiceManager.statusMessage(); color = 0xFFAAAAAA; }
+				case RECORDING -> { text = Component.translatable("hud.mobmind.recording").getString() + suffix; color = 0xFFFF5555; }
+				case TRANSCRIBING -> { text = Component.translatable("hud.mobmind.transcribing").getString() + suffix; color = 0xFFFFFF55; }
+				default -> {
+					String msg = VoiceManager.statusMessage();
+					text = msg.isEmpty() ? thinking : msg;
+					color = msg.isEmpty() ? 0xFF55FFFF : 0xFFAAAAAA;
+				}
 			}
 			if (!text.isEmpty()) {
 				int tw = mc.font.width(text);

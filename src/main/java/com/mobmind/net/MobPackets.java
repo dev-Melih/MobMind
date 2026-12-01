@@ -38,6 +38,27 @@ public final class MobPackets {
 		}
 	}
 
+	/** C2S (fork pt-BR): o jogador começou (listening=true) ou cancelou (false) uma fala para este mob */
+	public record ListenPayload(int entityId, boolean listening) implements CustomPacketPayload {
+		public static final Type<ListenPayload> ID = new Type<>(Identifier.fromNamespaceAndPath("mobmind", "listen"));
+		public static final StreamCodec<FriendlyByteBuf, ListenPayload> CODEC =
+				CustomPacketPayload.codec(ListenPayload::write, ListenPayload::read);
+
+		private void write(FriendlyByteBuf buf) {
+			buf.writeVarInt(entityId);
+			buf.writeBoolean(listening);
+		}
+
+		private static ListenPayload read(FriendlyByteBuf buf) {
+			return new ListenPayload(buf.readVarInt(), buf.readBoolean());
+		}
+
+		@Override
+		public Type<? extends CustomPacketPayload> type() {
+			return ID;
+		}
+	}
+
 	/** C2S：Ctrl+Z 召唤所有友好生物到身边 */
 	public record RecallFriendsPayload() implements CustomPacketPayload {
 		public static final Type<RecallFriendsPayload> ID = new Type<>(Identifier.fromNamespaceAndPath("mobmind", "recall_friends"));
@@ -113,6 +134,7 @@ public final class MobPackets {
 
 	public static void registerCommon() {
 		PayloadTypeRegistry.serverboundPlay().register(SpeakPayload.ID, SpeakPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(ListenPayload.ID, ListenPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(RecallFriendsPayload.ID, RecallFriendsPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(DismissFriendsPayload.ID, DismissFriendsPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(LanguagePayload.ID, LanguagePayload.CODEC);
@@ -121,6 +143,11 @@ public final class MobPackets {
 		ServerPlayNetworking.registerGlobalReceiver(SpeakPayload.ID, (payload, context) -> {
 			ServerPlayer player = context.player();
 			context.server().execute(() -> MobAiService.handleSpeak(player, payload.entityId(), payload.text()));
+		});
+
+		ServerPlayNetworking.registerGlobalReceiver(ListenPayload.ID, (payload, context) -> {
+			ServerPlayer player = context.player();
+			context.server().execute(() -> MobAiService.handleListen(player, payload.entityId(), payload.listening()));
 		});
 
 		ServerPlayNetworking.registerGlobalReceiver(RecallFriendsPayload.ID, (payload, context) -> {

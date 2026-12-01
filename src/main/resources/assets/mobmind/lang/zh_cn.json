@@ -50,7 +50,7 @@
   "hud.mobmind.action": "动作",
   "status.mobmind.transcribing": "正在识别语音，请稍候…",
   "status.mobmind.no_sound": "未录到声音",
-  "status.mobmind.no_target": "附近没有可对话的生物",
+  "status.mobmind.no_target": "准星方向和附近都没有可对话的生物",
   "status.mobmind.not_clear": "没有听清，请再说一次",
   "status.mobmind.mic_error": "麦克风启动失败: %s",
   "status.mobmind.stt_error": "语音识别失败: %s",
@@ -80,5 +80,6 @@
   "gui.mobmind.talk.title": "与 %s 对话",
   "gui.mobmind.talk.input": "对话内容",
   "gui.mobmind.talk.hint": "输入想说的话，回车发送…",
+  "status.mobmind.thinking": "%s 正在思考…… %s秒",
   "status.mobmind.recording_cancelled": "已取消录音"
 }

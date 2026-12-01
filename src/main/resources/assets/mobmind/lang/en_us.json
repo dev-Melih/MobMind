@@ -50,7 +50,7 @@
   "hud.mobmind.action": "Action",
   "status.mobmind.transcribing": "Transcribing voice, please wait…",
   "status.mobmind.no_sound": "No sound recorded",
-  "status.mobmind.no_target": "No nearby mobs to talk to",
+  "status.mobmind.no_target": "No mob in sight or nearby to talk to",
   "status.mobmind.not_clear": "Didn't catch that, please repeat",
   "status.mobmind.mic_error": "Mic failed: %s",
   "status.mobmind.stt_error": "Voice recognition failed: %s",
@@ -80,5 +80,6 @@
   "gui.mobmind.talk.title": "Talk to %s",
   "gui.mobmind.talk.input": "Message",
   "gui.mobmind.talk.hint": "Type what you want to say, press Enter to send…",
+  "status.mobmind.thinking": "%s is thinking... %ss",
   "status.mobmind.recording_cancelled": "Recording cancelled"
 }

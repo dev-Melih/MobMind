@@ -57,6 +57,26 @@ public abstract class MobMixin extends LivingEntity {
 		}
 	}
 
+	/**
+	 * Fork pt-BR: enquanto o jogador fala com o mob (gravando, IA pensando, logo depois da resposta),
+	 * o mob fica parado olhando para ele. Pula o passo de IA (goals e cérebro do aldeão) só nesse período.
+	 */
+	@Inject(method = "serverAiStep", at = @At("HEAD"), cancellable = true)
+	private void mobmind$holdWhileTalking(CallbackInfo ci) {
+		Mob self = (Mob) (Object) this;
+		Player listener = com.mobmind.behavior.ListenHold.holder(self);
+		if (listener == null) return;
+		self.getNavigation().stop();
+		self.setZza(0.0F);
+		self.setXxa(0.0F);
+		self.setYya(0.0F);
+		self.setSpeed(0.0F);
+		self.setJumping(false);
+		self.getLookControl().setLookAt(listener, 30.0F, 30.0F);
+		self.getLookControl().tick();
+		ci.cancel();
+	}
+
 	/** 高好感度或被安抚的玩家不会被主动设为攻击目标；但被激怒后照打不误。
 	 *  持武器/盾牌的生物永远不会攻击玩家（玩家给的武器，不能反过来打玩家）。
 	 *  友军（互为好朋友的生物，好感度≥60）之间不能互相攻击。

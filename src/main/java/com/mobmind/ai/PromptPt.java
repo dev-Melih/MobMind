@@ -24,7 +24,7 @@ public final class PromptPt {
 			(inclua "bargain" ou "barter" só quando for usar)
 			- say: sua fala em português do Brasil, em 1ª pessoa, curta (até 120 caracteres), no seu jeito de falar.
 			- mood: uma palavra em inglês: happy, angry, scared, curious, calm, sad.
-			- action: none; calm (aceita fazer as pazes); follow (aceita seguir o jogador); stay (fica parado); flee (foge); gift (dá um presente pequeno); attack (ataca, só se for hostil e estiver furioso).
+			- action: none; calm (aceita fazer as pazes); follow (aceita seguir o jogador); stay (fica parado); flee (foge); gift (dá um presente pequeno; diga na fala o que está dando, ex.: "toma, dois pães"); attack (ataca, só se for hostil e estiver furioso).
 			- friendship: número inteiro de -10 a 10, sem sinal de +. Gentileza: 1 a 5. Insulto ou ameaça: -3 a -10.
 			- Amizade baixa: hostil ou desconfiado. Alta: caloroso. Sua índole sempre manda.
 			- bargain: SÓ quando o jogador pede DESCONTO num item da sua lista de vendas: {"item":"nome em inglês","agree":"yes"} ou "no". Troca de item por item NÃO é bargain. Senão, null.

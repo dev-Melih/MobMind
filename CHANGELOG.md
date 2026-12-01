@@ -1,5 +1,27 @@
 # MobMind Changelog
 
+## [fork pt-BR] Conversa mais confortável: mob parado, mira de longe, presentes
+
+### Adicionado
+- **O mob fica parado olhando para você** enquanto você grava, enquanto a IA pensa e por alguns
+  segundos depois da resposta (tempo de ler/ouvir). Solta sozinho se ele apanhar, entrar em briga,
+  se você se afastar mais de 32 blocos, ou se a resposta for seguir, fugir ou atacar.
+- **Alvo travado no começo da gravação**: o mob escolhido não muda se ele andar ou se você virar a câmera.
+  O canto da tela mostra com quem você está falando ("● Gravando ... → Aldeão").
+- **Mirar de longe**: olhar para um mob escolhe ele a até 24 blocos (dobro do raio de conversa),
+  com linha de visão. Sem mira, vale o último mob com quem você falou (por 2 min) e depois o mais próximo.
+- **Aviso "Aldeão está pensando... 12s"** no canto da tela até a resposta chegar.
+- **Mob dá o que diz que vai dar**: se a fala diz "toma, dois pães", ele joga 2 pães de verdade
+  (item da lista de presentes dele ou do inventário, com limite de quantidade; 1 presente a cada 3 min).
+  Aviso no chat: "Aldeão te deu: Pão ×2".
+- **Aviso ao receber presente**: "Aldeão recebeu: Pão ×3" no chat, na hora.
+- Frases em português para "me segue", "fica aqui / para de me seguir" e "olha o que eu construí".
+
+### Mudado
+- Entregar itens ficou mais fácil: antes era preciso estar a 1,5 bloco do mob; agora até 4 blocos
+  (o item precisa cair a até 2 blocos dele).
+- Distância máxima aceita pelo servidor para uma fala subiu de 22 para 28 blocos.
+
 ## [fork pt-BR] Mobs mais espertos: memória, afinidade, contexto do mundo e cache
 
 ### Adicionado
