@@ -185,6 +185,8 @@ public final class OpenAiClient {
 		JsonObject say = new JsonObject();
 		say.addProperty("type", "string");
 		say.addProperty("minLength", 1);
+		// Fork pt-BR: limite duro para a fala (o gemma3 às vezes escreve 3–4 frases: ~100 tokens = 14 s a mais)
+		if (compactPt) say.addProperty("maxLength", 180);
 		JsonObject action = new JsonObject();
 		action.addProperty("type", "string");
 		JsonArray actions = new JsonArray();
