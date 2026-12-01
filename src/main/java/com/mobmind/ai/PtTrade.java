@@ -24,7 +24,12 @@ public final class PtTrade {
 	public record Item(String id, int count) {}
 
 	/** gives = o que o jogador entrega; takes = o que o mob devolve */
-	public record Proposal(List<Item> gives, List<Item> takes) {}
+	public record Proposal(List<Item> gives, List<Item> takes) {
+		/** Inverte quem dá e quem recebe (frase ambígua: "30 pães por um diamante") */
+		public Proposal swapped() {
+			return new Proposal(takes, gives);
+		}
+	}
 
 	// ---------- nomes de itens em português → ID ----------
 
@@ -49,7 +54,8 @@ public final class PtTrade {
 		a("lapis_lazuli", "lapis", "lapis lazuli", "lapis-lazuli");
 		a("quartz", "quartzo");
 		a("amethyst_shard", "ametista");
-		a("bread", "pao", "paes");
+		// "punches"/"pains": o reconhecimento (detecção automática de idioma) às vezes ouve "pães" em inglês
+		a("bread", "pao", "paes", "punch", "punches", "pains");
 		a("apple", "maca");
 		a("golden_apple", "maca dourada", "maca de ouro");
 		a("carrot", "cenoura");
@@ -163,10 +169,14 @@ public final class PtTrade {
 
 	// ---------- frase → proposta ----------
 
-	private static final Pattern SPLIT = Pattern.compile("\\s(?:por|pelo|pela|pelos|pelas|em troca de|em troca do|em troca da|em troca dos|em troca das)\\s");
+	/** "te dou X e você me dá (em troca) Y": esquerda = jogador dá, direita = jogador recebe */
+	private static final Pattern SPLIT_GIVE_GET = Pattern.compile("\\s(?:e\\s)?(?:voce|vc|tu)\\sme\\s(?:da|de|dar|daria|manda|passa|devolve)\\s(?:em troca\\s(?:de\\s|do\\s|da\\s|dos\\s|das\\s)?)?");
+	private static final Pattern SPLIT = Pattern.compile("\\s(?:por|pelo|pela|pelos|pelas|em troca de|em troca do|em troca da|em troca dos|em troca das|em troca)\\s");
 	private static final Pattern PLAYER_OWN = Pattern.compile("\\b(meu|meus|minha|minhas)\\b");
 	private static final Pattern MOB_OWN = Pattern.compile("\\b(seu|seus|sua|suas|teu|teus|tua|tuas)\\b");
 	/** Na parte da esquerda, indica que é o jogador quem RECEBE ("me dá 15 ferros por um diamante") */
+	/** Na parte da esquerda, indica que é o jogador quem DÁ ("quero te dar um diamante", "te dou") */
+	private static final Pattern GIVES = Pattern.compile("\\b(te dou|te dar|te dei|dou|dar|darei|daria|ofereco|te passo|troco|trocar|trocaria|tenho)\\b");
 	private static final Pattern WANTS = Pattern.compile("\\b(me da|me de|me dar|me dá|me vende|me venda|me vender|quero|queria|preciso|compro|comprar|consigo)\\b");
 
 	/**
@@ -177,14 +187,21 @@ public final class PtTrade {
 		// Só a frase que contém a proposta (ignora "to tentando trocar esses diamantes." antes dela)
 		String t = null;
 		Matcher m = null;
+		boolean giveGet = false;
 		String[] sentences = text.split("[.!?;\n]+");
-		for (int i = sentences.length - 1; i >= 0; i--) {
+		for (int i = sentences.length - 1; i >= 0 && t == null; i--) {
 			String cand = " " + norm(sentences[i]) + " ";
+			Matcher gm = SPLIT_GIVE_GET.matcher(cand);
+			if (gm.find()) {
+				t = cand;
+				m = gm;
+				giveGet = true;
+				break;
+			}
 			Matcher cm = SPLIT.matcher(cand);
 			if (cm.find()) {
 				t = cand;
 				m = cm;
-				break;
 			}
 		}
 		if (t == null) return null;
@@ -195,13 +212,15 @@ public final class PtTrade {
 		if (leftItems.isEmpty() || rightItems.isEmpty()) return null;
 
 		boolean leftIsPlayerGives = true;
-		boolean leftMine = PLAYER_OWN.matcher(left).find();
-		boolean leftYours = MOB_OWN.matcher(left).find();
-		boolean rightMine = PLAYER_OWN.matcher(right).find();
-		boolean rightYours = MOB_OWN.matcher(right).find();
-		if (leftYours && !leftMine) leftIsPlayerGives = false;
-		else if (rightMine && !rightYours) leftIsPlayerGives = false;
-		else if (!leftMine && WANTS.matcher(left).find()) leftIsPlayerGives = false;
+		if (!giveGet) {
+			boolean leftMine = PLAYER_OWN.matcher(left).find();
+			boolean leftYours = MOB_OWN.matcher(left).find();
+			boolean rightMine = PLAYER_OWN.matcher(right).find();
+			boolean rightYours = MOB_OWN.matcher(right).find();
+			if (leftYours && !leftMine) leftIsPlayerGives = false;
+			else if (rightMine && !rightYours) leftIsPlayerGives = false;
+			else if (!leftMine && !GIVES.matcher(left).find() && WANTS.matcher(left).find()) leftIsPlayerGives = false;
+		}
 
 		Proposal prop = leftIsPlayerGives ? new Proposal(leftItems, rightItems) : new Proposal(rightItems, leftItems);
 		// Sanidade: o mesmo item dos dois lados é quase sempre transcrição errada ("diamante por ... diamante")
@@ -212,6 +231,21 @@ public final class PtTrade {
 		}
 		if (prop.gives().size() > 4 || prop.takes().size() > 4) return null;
 		return prop;
+	}
+
+	/** Texto curto da proposta para a IA: "ele te dá 1 diamond; você daria 30 bread" */
+	public static String describe(Proposal p) {
+		return "ele te dá " + list(p.gives()) + "; você daria " + list(p.takes());
+	}
+
+	private static String list(List<Item> items) {
+		StringBuilder sb = new StringBuilder();
+		for (int i = 0; i < items.size(); i++) {
+			if (i > 0) sb.append(" + ");
+			Item it = items.get(i);
+			sb.append(it.count()).append(' ').append(it.id().replace("minecraft:", "").replace('_', ' '));
+		}
+		return sb.toString();
 	}
 
 	/** Itens de um trecho, cada um com a quantidade escrita logo antes (padrão 1). */

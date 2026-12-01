@@ -2311,7 +2311,8 @@ public final class MobAiService {
 		if (applyActions && isPortugueseUi(player.getUUID())) {
 			// Fork pt-BR: os itens da troca vêm da frase do jogador; a IA só decide se aceita.
 			// (modelos pequenos confundem bargain/barter: aceitavam "1 diamante por 15 ferros" como pechincha)
-			PtTrade.Proposal prop = PtTrade.parse(lastUserText(mob.getUUID(), player.getUUID()));
+			String proposalKey = mob.getUUID() + ":" + player.getUUID();
+			PtTrade.Proposal prop = currentProposal(player, mob, lastUserText(mob.getUUID(), player.getUUID()));
 			if (prop != null) {
 				boolean modelYes = reply.barter() != null || (bargain != null && bargain.agree());
 				if (PtTrade.accepted(reply.say(), modelYes)) {
@@ -2320,6 +2321,7 @@ public final class MobAiService {
 					if (!gives.isEmpty() && !takes.isEmpty()) {
 						ptBarter = new Barter(gives, takes);
 						bargain = null; // não é pechincha de preço: não mexe na tela de trocas do aldeão
+						PENDING_PROPOSALS.remove(proposalKey);
 					}
 				} else {
 					bargain = null; // recusou a proposta: também não vira pechincha
@@ -2724,13 +2726,18 @@ public final class MobAiService {
 				offers.add(cost + " -> " + getEnglishItemName(o.getResult()) + " x" + o.getResult().getCount());
 			}
 		}
+		PtTrade.Proposal tradeProp = currentProposal(player, mob, userText);
 		String situation = PromptPt.situation(new PromptPt.Situation(
 				player.getGameProfile().name(), isFemaleSkin(player), friendship, player.isCreative(),
 				mob.getHealth(), mob.getMaxHealth(), night,
 				PromptPt.weather(level.isThundering(), level.isRaining()),
 				holding, mob.getTarget() == player,
 				EnvironmentSense.describe(mob, true),
-				grudges, creativeTaunt, offers));
+				grudges, creativeTaunt, offers))
+				+ (tradeProp != null
+						? "- Proposta de troca do jogador: " + PtTrade.describe(tradeProp)
+								+ ". Se aceitar, diga \"fechado\"; se não, diga \"não\" ou faça outra oferta.\n"
+						: "");
 
 		List<OpenAiClient.ChatMessage> messages = new ArrayList<>();
 		messages.add(new OpenAiClient.ChatMessage("system", system));
@@ -2745,6 +2752,55 @@ public final class MobAiService {
 		// O histórico guarda só a fala, sem a situação (mantém o começo do pedido igual entre mensagens)
 		PENDING.put(mob.getUUID() + ":" + playerId, userText);
 		return messages;
+	}
+
+	/** Fork pt-BR: última proposta de troca de cada jogador para cada mob, válida por 3 minutos */
+	private record PendingProposal(PtTrade.Proposal proposal, long timeMs) {}
+	private static final Map<String, PendingProposal> PENDING_PROPOSALS = new ConcurrentHashMap<>();
+	private static final long PROPOSAL_TTL_MS = 180_000;
+
+	/**
+	 * Proposta valendo agora: a da fala atual (corrigida pelo inventário do jogador) ou,
+	 * se a fala não tiver proposta, a última feita a este mob nos últimos 3 minutos
+	 * (o mob pode aceitar só na resposta seguinte: "tá, você aceitou ou não?" → "combinado").
+	 */
+	private static PtTrade.Proposal currentProposal(ServerPlayer player, Mob mob, String userText) {
+		String key = mob.getUUID() + ":" + player.getUUID();
+		PtTrade.Proposal prop = PtTrade.parse(userText);
+		if (prop != null) {
+			prop = orientByInventory(player, prop);
+			PENDING_PROPOSALS.put(key, new PendingProposal(prop, System.currentTimeMillis()));
+			return prop;
+		}
+		PendingProposal pending = PENDING_PROPOSALS.get(key);
+		if (pending != null && System.currentTimeMillis() - pending.timeMs() < PROPOSAL_TTL_MS) {
+			return pending.proposal();
+		}
+		PENDING_PROPOSALS.remove(key);
+		return null;
+	}
+
+	/** Frase ambígua: se o jogador não tem o que daria, mas tem o outro lado, inverte a proposta */
+	private static PtTrade.Proposal orientByInventory(ServerPlayer player, PtTrade.Proposal prop) {
+		if (playerHasAll(player, prop.gives())) return prop;
+		if (playerHasAll(player, prop.takes())) {
+			MobMindMod.LOGGER.info("[MobMind] Trade proposal flipped by inventory: {}", PtTrade.describe(prop.swapped()));
+			return prop.swapped();
+		}
+		return prop;
+	}
+
+	private static boolean playerHasAll(ServerPlayer player, List<PtTrade.Item> items) {
+		for (ItemCatalog.MatchedItem m : toMatched(items)) {
+			int have = 0;
+			var inv = player.getInventory();
+			for (int i = 0; i < inv.getContainerSize(); i++) {
+				var stack = inv.getItem(i);
+				if (!stack.isEmpty() && stack.is(m.item())) have += stack.getCount();
+			}
+			if (have < m.count()) return false;
+		}
+		return true;
 	}
 
 	/** Fork pt-BR: IDs de registro (de PtTrade) → itens do jogo; ignora IDs desconhecidos */

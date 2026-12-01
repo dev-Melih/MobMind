@@ -6,6 +6,13 @@
 - **Recompensa entregue antes do pagamento** (defeito do original): se o mob já tinha o item combinado (ex.: diamante de uma troca anterior), a troca era concluída na hora. Agora o mod anota quanto o mob já tinha ao fechar o acordo e só conta o que chegar depois.
 - **Contraproposta tratada como aceite**: "Claro, mas pensei em 3 esmeraldas por 25 pães" não fecha mais a troca. "mas/que tal/em vez" seguido de outra oferta = contraproposta; "fechado"/"combinado" continuam valendo; "não me engane" não é recusa.
 - **Pechinchas inventadas**: em português, a pechincha de preço (`bargain`) só é aplicada se o jogador pediu desconto.
+- **Proposta esquecida**: o mob aceitava ("combinado") numa fala seguinte, sem proposta, e nada acontecia. Agora a última proposta fica valendo por 3 minutos.
+- **"te dou X e você me dá (em troca) Y"** e "em troca" sem "de" passam a ser entendidos; "quero te dar" conta como oferta, não pedido.
+- **"pães" ouvido como "punches"/"pains"** pelo reconhecimento: tratado como pão.
+- **Frases ambíguas** ("30 pães por um diamante"): se o jogador não tem o que daria, mas tem o outro lado, a proposta é invertida.
+
+### Alterado
+- A IA recebe a proposta já entendida ("ele te dá 1 diamond; você daria 30 bread") na situação atual, para o modelo pequeno saber exatamente o que está aceitando.
 
 ## [fork pt-BR] Segundo teste: trocas, fila e reconhecimento rápido
 
