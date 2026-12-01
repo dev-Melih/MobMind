@@ -1642,6 +1642,15 @@ public final class MobAiService {
 
 	public static void notifyBarterDealMade(ServerPlayer player, Mob mob, String giveDesc, String takeDesc) {
 		java.util.UUID playerId = player.getUUID();
+		if (isPortugueseUi(playerId)) {
+			// Fork pt-BR: aviso direto no chat em vez de outra chamada à IA (economiza 15–20 s num PC fraco)
+			// e deixa claro o que fazer
+			String mobName = mob.getType().getDescription().getString();
+			player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+					"§a[MobMind] Troca combinada com " + mobName + ": chegue bem perto (até 2 blocos), jogue §f" + giveDesc
+							+ "§a (item na mão + tecla Q) e receba §f" + takeDesc + "§a."));
+			return;
+		}
 		respond(player, mob, isEnglishUi(playerId)
 				? "(You and the player agreed: they give you " + giveDesc + ", and you give back " + takeDesc + ". Now wait for the player to throw the agreed items to you; do not change the deal. Just confirm with one line)"
 				: "（你和玩家约定：他给你 " + giveDesc + "，你回赠 " + takeDesc + "。现在等待玩家把约定物品扔给你，不要改口。回复一句确认即可）", false);
@@ -2283,7 +2292,27 @@ public final class MobAiService {
 			action = BehaviorActions.apply(mob, player, reply.action());
 		}
 		Bargain bargain = reply.bargain();
-		if (bargain == null && applyActions && mob instanceof net.minecraft.world.item.trading.Merchant av) { // 模型漏输出 bargain 字段时兜底
+		Barter ptBarter = null;
+		if (applyActions && isPortugueseUi(player.getUUID())) {
+			// Fork pt-BR: os itens da troca vêm da frase do jogador; a IA só decide se aceita.
+			// (modelos pequenos confundem bargain/barter: aceitavam "1 diamante por 15 ferros" como pechincha)
+			PtTrade.Proposal prop = PtTrade.parse(lastUserText(mob.getUUID(), player.getUUID()));
+			if (prop != null) {
+				boolean modelYes = reply.barter() != null || (bargain != null && bargain.agree());
+				if (PtTrade.accepted(reply.say(), modelYes)) {
+					List<ItemCatalog.MatchedItem> gives = toMatched(prop.gives());
+					List<ItemCatalog.MatchedItem> takes = toMatched(prop.takes());
+					if (!gives.isEmpty() && !takes.isEmpty()) {
+						ptBarter = new Barter(gives, takes);
+						bargain = null; // não é pechincha de preço: não mexe na tela de trocas do aldeão
+					}
+				} else {
+					bargain = null; // recusou a proposta: também não vira pechincha
+				}
+			}
+		}
+		if (ptBarter == null && bargain == null && applyActions && !isPortugueseUi(player.getUUID())
+				&& mob instanceof net.minecraft.world.item.trading.Merchant av) { // 模型漏输出 bargain 字段时兜底
 			bargain = extractBargainFromText(lastUserText(mob.getUUID(), player.getUUID()), reply.say(), av, player.getUUID());
 		}
 		if (bargain != null && mob instanceof net.minecraft.world.item.trading.Merchant merchant) {
@@ -2294,8 +2323,8 @@ public final class MobAiService {
 		}
 		// 砍价场景（bargain不为null）是修改交易界面价格，不应创建以物易物约定或记录赠送承诺
 		// （砍价对话中常出现"X换Y"和"给你"等字眼，容易被误识别为交易/赠送）
-		Barter barter = reply.barter();
-		if (barter == null && applyActions && bargain == null) { // 模型漏输出 barter 字段时，从对话文本兜底识别（砍价时不兜底）
+		Barter barter = ptBarter != null ? ptBarter : reply.barter();
+		if (barter == null && applyActions && bargain == null && !isPortugueseUi(player.getUUID())) { // 模型漏输出 barter 字段时，从对话文本兜底识别（砍价时不兜底）
 			barter = extractBarterFromText(lastUserText(mob.getUUID(), player.getUUID()), reply.say(), player.getUUID());
 		}
 		if (barter != null && bargain == null) { // 砍价场景不创建以物易物约定
@@ -2696,6 +2725,22 @@ public final class MobAiService {
 		// O histórico guarda só a fala, sem a situação (mantém o começo do pedido igual entre mensagens)
 		PENDING.put(mob.getUUID() + ":" + playerId, userText);
 		return messages;
+	}
+
+	/** Fork pt-BR: IDs de registro (de PtTrade) → itens do jogo; ignora IDs desconhecidos */
+	private static List<ItemCatalog.MatchedItem> toMatched(List<PtTrade.Item> items) {
+		List<ItemCatalog.MatchedItem> out = new ArrayList<>();
+		for (PtTrade.Item it : items) {
+			try {
+				var id = net.minecraft.resources.Identifier.parse(it.id());
+				Item item = BuiltInRegistries.ITEM.getValue(id);
+				if (item == null || item == net.minecraft.world.item.Items.AIR) continue;
+				out.add(new ItemCatalog.MatchedItem(item, id.getPath(), it.count()));
+			} catch (Exception e) {
+				MobMindMod.LOGGER.warn("[MobMind] Unknown item id in trade: {}", it.id());
+			}
+		}
+		return out;
 	}
 
 	/** 把一轮对话（user+assistant）持久化到 MobMindState，重启游戏后仍可读取 */

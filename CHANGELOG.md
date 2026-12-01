@@ -1,5 +1,15 @@
 # MobMind Changelog
 
+## [fork pt-BR] Correções do primeiro teste
+
+### Corrigido
+- **Voz não funcionava no runClient**: a biblioteca nativa do sherpa-onnx (`sherpa-onnx-native-lib-win-x64`) só entrava no .jar final (`include`), não no classpath de desenvolvimento → "no sherpa-onnx-jni in java.library.path". Adicionado como `runtimeOnly`.
+- **Troca aceita mas não acontecia**: o modelo pequeno respondia "1 diamante por 15 ferros" como `bargain` (pechincha de preço) em vez de `barter`, e o acordo nunca era criado. Agora, em português, os itens da troca vêm da **frase do jogador** (`PtTrade`: entende "troco X por Y", "me dá Y por X", "X meu por Y seus", quantidades por extenso, plurais) e a IA só decide se aceita.
+- Instruções de troca mais claras no pedido (pechincha ≠ troca; dizer "fechado"/"combinado" ao aceitar).
+
+### Alterado
+- Troca combinada em português: aviso direto no chat (o que jogar, a até 2 blocos, e o que recebe) em vez de outra chamada à IA para o mob "confirmar" (economiza 15–20 s).
+
 ## [fork pt-BR] Voz em português
 
 ### Adicionado

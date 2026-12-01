@@ -1,0 +1,10 @@
+-d
+/tmp/jc3
+-proc:none
+-encoding
+UTF-8
+-Xmaxerrs
+9000
+com/mobmind/ai/MobAiService.java
+com/mobmind/ai/PtTrade.java
+com/mobmind/ai/PromptPt.java

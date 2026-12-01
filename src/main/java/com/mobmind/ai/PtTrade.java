@@ -1,0 +1,276 @@
+package com.mobmind.ai;
+
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Fork pt-BR: entende propostas de troca escritas/faladas em português.
+ *
+ * Modelos pequenos (1B–3B) confundem os campos "bargain" e "barter" do JSON. Em vez de depender
+ * deles para os itens, o código lê a frase do jogador ("troco um diamante meu por 15 ferros seus"),
+ * e a IA só decide se aceita. Classe sem dependências do Minecraft (testável isoladamente):
+ * devolve IDs de registro ("minecraft:diamond").
+ */
+public final class PtTrade {
+	private PtTrade() {}
+
+	public record Item(String id, int count) {}
+
+	/** gives = o que o jogador entrega; takes = o que o mob devolve */
+	public record Proposal(List<Item> gives, List<Item> takes) {}
+
+	// ---------- nomes de itens em português → ID ----------
+
+	private static final Map<String, String> ALIASES = new LinkedHashMap<>();
+
+	private static void a(String id, String... names) {
+		for (String n : names) ALIASES.put(norm(n), "minecraft:" + id);
+	}
+
+	static {
+		a("diamond", "diamante");
+		a("emerald", "esmeralda");
+		a("iron_ingot", "ferro", "barra de ferro", "lingote de ferro");
+		a("gold_ingot", "ouro", "barra de ouro", "lingote de ouro");
+		a("gold_nugget", "pepita de ouro");
+		a("iron_nugget", "pepita de ferro");
+		a("copper_ingot", "cobre", "barra de cobre", "lingote de cobre");
+		a("netherite_ingot", "netherita", "barra de netherita", "lingote de netherita");
+		a("coal", "carvao");
+		a("charcoal", "carvao vegetal");
+		a("redstone", "redstone", "po de redstone");
+		a("lapis_lazuli", "lapis", "lapis lazuli", "lapis-lazuli");
+		a("quartz", "quartzo");
+		a("amethyst_shard", "ametista");
+		a("bread", "pao", "paes");
+		a("apple", "maca");
+		a("golden_apple", "maca dourada", "maca de ouro");
+		a("carrot", "cenoura");
+		a("golden_carrot", "cenoura dourada");
+		a("potato", "batata");
+		a("baked_potato", "batata assada");
+		a("wheat", "trigo");
+		a("wheat_seeds", "semente", "semente de trigo");
+		a("beetroot", "beterraba");
+		a("melon_slice", "melancia", "fatia de melancia");
+		a("pumpkin", "abobora");
+		a("cake", "bolo");
+		a("cookie", "biscoito", "cookie");
+		a("cod", "peixe", "bacalhau");
+		a("salmon", "salmao");
+		a("beef", "carne", "carne crua");
+		a("cooked_beef", "bife", "carne assada", "carne cozida");
+		a("chicken", "frango", "frango cru");
+		a("cooked_chicken", "frango assado");
+		a("porkchop", "carne de porco", "costeleta");
+		a("cooked_porkchop", "costeleta assada", "carne de porco assada");
+		a("mutton", "carneiro");
+		a("rotten_flesh", "carne podre");
+		a("bone", "osso");
+		a("bone_meal", "farinha de osso");
+		a("arrow", "flecha");
+		a("gunpowder", "polvora");
+		a("ender_pearl", "perola", "perola do ender", "perola de ender");
+		a("ender_eye", "olho do ender", "olho de ender");
+		a("string", "linha", "fio");
+		a("spider_eye", "olho de aranha");
+		a("leather", "couro");
+		a("feather", "pena");
+		a("white_wool", "la");
+		a("book", "livro");
+		a("paper", "papel");
+		a("sugar_cane", "cana", "cana de acucar");
+		a("sugar", "acucar");
+		a("egg", "ovo");
+		a("milk_bucket", "leite", "balde de leite");
+		a("bucket", "balde");
+		a("water_bucket", "balde de agua");
+		a("oak_log", "madeira", "tronco");
+		a("oak_planks", "tabua");
+		a("stick", "graveto", "vareta");
+		a("cobblestone", "pedra", "pedregulho");
+		a("sand", "areia");
+		a("glass", "vidro");
+		a("torch", "tocha");
+		a("slime_ball", "slime", "bola de slime", "gosma");
+		a("blaze_rod", "vara de blaze", "bastao de blaze");
+		a("blaze_powder", "po de blaze");
+		a("ghast_tear", "lagrima de ghast");
+		a("honey_bottle", "mel", "garrafa de mel");
+		a("glass_bottle", "garrafa", "frasco");
+		a("experience_bottle", "frasco de experiencia", "garrafa de experiencia");
+		a("saddle", "sela");
+		a("name_tag", "etiqueta", "etiqueta de nome");
+		a("totem_of_undying", "totem", "totem da imortalidade");
+		a("shield", "escudo");
+		a("bow", "arco");
+		a("crossbow", "besta");
+		a("iron_sword", "espada de ferro");
+		a("diamond_sword", "espada de diamante");
+		a("stone_sword", "espada de pedra");
+		a("iron_pickaxe", "picareta de ferro");
+		a("diamond_pickaxe", "picareta de diamante");
+		a("iron_axe", "machado de ferro");
+		a("diamond_axe", "machado de diamante");
+		a("iron_shovel", "pa de ferro");
+		a("iron_helmet", "capacete de ferro");
+		a("iron_chestplate", "peitoral de ferro");
+		a("iron_leggings", "calca de ferro", "calcas de ferro");
+		a("iron_boots", "bota de ferro", "botas de ferro");
+		a("diamond_helmet", "capacete de diamante");
+		a("diamond_chestplate", "peitoral de diamante");
+		a("fishing_rod", "vara de pescar");
+		a("flint", "pederneira", "silex");
+		a("flint_and_steel", "isqueiro");
+		a("clay_ball", "argila");
+		a("brick", "tijolo");
+		a("snowball", "bola de neve");
+		a("ink_sac", "tinta", "bolsa de tinta");
+		a("nether_wart", "fungo do nether", "verruga do nether");
+	}
+
+	/** minúsculas, sem acentos, espaços simples */
+	static String norm(String s) {
+		String n = Normalizer.normalize(s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
+				.replaceAll("\\p{M}", "");
+		return n.replaceAll("[^a-z0-9 \\-]", " ").replaceAll("\\s+", " ").trim();
+	}
+
+	// ---------- quantidades ----------
+
+	private static final Map<String, Integer> NUMBERS = Map.ofEntries(
+			Map.entry("um", 1), Map.entry("uma", 1), Map.entry("dois", 2), Map.entry("duas", 2),
+			Map.entry("tres", 3), Map.entry("quatro", 4), Map.entry("cinco", 5), Map.entry("seis", 6),
+			Map.entry("sete", 7), Map.entry("oito", 8), Map.entry("nove", 9), Map.entry("dez", 10),
+			Map.entry("onze", 11), Map.entry("doze", 12), Map.entry("treze", 13), Map.entry("catorze", 14),
+			Map.entry("quatorze", 14), Map.entry("quinze", 15), Map.entry("dezesseis", 16),
+			Map.entry("dezessete", 17), Map.entry("dezoito", 18), Map.entry("dezenove", 19),
+			Map.entry("vinte", 20), Map.entry("trinta", 30), Map.entry("quarenta", 40),
+			Map.entry("cinquenta", 50), Map.entry("sessenta", 60), Map.entry("meia", 6),
+			Map.entry("duzia", 12), Map.entry("pack", 64), Map.entry("status", 64), Map.entry("pacote", 64));
+
+	/** Palavras que podem ficar entre o número e o item ("15 barras de ferro", "um pack de pão") */
+	private static final Pattern FILLER = Pattern.compile("^(de|do|da|dos|das|e|meu|meus|minha|minhas|seu|seus|sua|suas|teu|teus|tua|tuas)$");
+
+	// ---------- frase → proposta ----------
+
+	private static final Pattern SPLIT = Pattern.compile("\\s(?:por|pelo|pela|pelos|pelas|em troca de|em troca do|em troca da|em troca dos|em troca das)\\s");
+	private static final Pattern PLAYER_OWN = Pattern.compile("\\b(meu|meus|minha|minhas)\\b");
+	private static final Pattern MOB_OWN = Pattern.compile("\\b(seu|seus|sua|suas|teu|teus|tua|tuas)\\b");
+	/** Na parte da esquerda, indica que é o jogador quem RECEBE ("me dá 15 ferros por um diamante") */
+	private static final Pattern WANTS = Pattern.compile("\\b(me da|me de|me dar|me dá|me vende|me venda|me vender|quero|queria|preciso|compro|comprar|consigo)\\b");
+
+	/**
+	 * Lê uma proposta de troca. Retorna null se a frase não tiver "X por Y" com itens reconhecidos dos dois lados.
+	 */
+	public static Proposal parse(String text) {
+		if (text == null || text.isBlank()) return null;
+		// Só a frase que contém a proposta (ignora "to tentando trocar esses diamantes." antes dela)
+		String t = null;
+		Matcher m = null;
+		String[] sentences = text.split("[.!?;\n]+");
+		for (int i = sentences.length - 1; i >= 0; i--) {
+			String cand = " " + norm(sentences[i]) + " ";
+			Matcher cm = SPLIT.matcher(cand);
+			if (cm.find()) {
+				t = cand;
+				m = cm;
+				break;
+			}
+		}
+		if (t == null) return null;
+		String left = t.substring(0, m.start());
+		String right = t.substring(m.end());
+		List<Item> leftItems = findItems(left);
+		List<Item> rightItems = findItems(right);
+		if (leftItems.isEmpty() || rightItems.isEmpty()) return null;
+
+		boolean leftIsPlayerGives = true;
+		boolean leftMine = PLAYER_OWN.matcher(left).find();
+		boolean leftYours = MOB_OWN.matcher(left).find();
+		boolean rightMine = PLAYER_OWN.matcher(right).find();
+		boolean rightYours = MOB_OWN.matcher(right).find();
+		if (leftYours && !leftMine) leftIsPlayerGives = false;
+		else if (rightMine && !rightYours) leftIsPlayerGives = false;
+		else if (!leftMine && WANTS.matcher(left).find()) leftIsPlayerGives = false;
+
+		return leftIsPlayerGives ? new Proposal(leftItems, rightItems) : new Proposal(rightItems, leftItems);
+	}
+
+	/** Itens de um trecho, cada um com a quantidade escrita logo antes (padrão 1). */
+	static List<Item> findItems(String part) {
+		String p = " " + norm(part) + " ";
+		List<String> keys = new ArrayList<>(ALIASES.keySet());
+		keys.sort(Comparator.comparingInt(String::length).reversed()); // "maca dourada" antes de "maca"
+		boolean[] used = new boolean[p.length()];
+		record Hit(int pos, String id, int count) {}
+		List<Hit> hits = new ArrayList<>();
+		for (String key : keys) {
+			// plural: "ferros", "diamantes", "barras de ferro", "macas douradas"
+			String[] words = key.split(" ");
+			StringBuilder rx = new StringBuilder("(?<=\\s)");
+			for (int i = 0; i < words.length; i++) {
+				if (i > 0) rx.append(' ');
+				String w = words[i];
+				if (w.endsWith("ao") && w.length() > 2) {
+					// carvao/carvoes, pao/paes, botao/botoes
+					rx.append(Pattern.quote(w.substring(0, w.length() - 2))).append("(?:ao|aos|oes|aes)");
+				} else {
+					rx.append(Pattern.quote(w)).append("(?:s|es)?");
+				}
+			}
+			rx.append("(?=\\s)");
+			Matcher mm = Pattern.compile(rx.toString()).matcher(p);
+			while (mm.find()) {
+				boolean free = true;
+				for (int i = mm.start(); i < mm.end(); i++) if (used[i]) { free = false; break; }
+				if (!free) continue;
+				for (int i = mm.start(); i < mm.end(); i++) used[i] = true;
+				hits.add(new Hit(mm.start(), ALIASES.get(key), countBefore(p, mm.start())));
+			}
+		}
+		hits.sort(Comparator.comparingInt(Hit::pos));
+		List<Item> out = new ArrayList<>();
+		for (Hit h : hits) out.add(new Item(h.id(), Math.max(1, Math.min(64, h.count()))));
+		return out;
+	}
+
+	/** Número logo antes do item, pulando "de", "meu", "seus"... ("15 barras de ferro", "uma duzia de ovos") */
+	private static int countBefore(String p, int pos) {
+		String[] before = p.substring(0, pos).trim().split(" ");
+		int i = before.length - 1;
+		while (i >= 0 && FILLER.matcher(before[i]).matches()) i--;
+		if (i < 0) return 1;
+		String w = before[i];
+		if (w.matches("\\d{1,3}")) return Integer.parseInt(w);
+		Integer n = NUMBERS.get(w);
+		if (n == null) return 1;
+		// "meia duzia" = 6; "uma duzia" = 12; "um pack" = 64
+		if ((w.equals("duzia") || w.equals("pack") || w.equals("status") || w.equals("pacote")) && i > 0 && before[i - 1].equals("meia")) {
+			return n / 2;
+		}
+		return n;
+	}
+
+	// ---------- a resposta do mob aceita? ----------
+
+	private static final Pattern ACCEPT = Pattern.compile("\\b(pode ser|fechado|combinado|aceito|topo|feito|negocio fechado|ta bom|esta bom|tudo bem|beleza|claro|com certeza|sim|ok|certo|vamos|bora|trato feito|eu troco|troco sim|me da|me de|manda)\\b");
+	private static final Pattern REFUSE = Pattern.compile("\\b(nao|nem pensar|jamais|nunca|recuso|sem chance|de jeito nenhum|nada feito|esquece)\\b");
+
+	/**
+	 * @param modelSaidYes a IA preencheu barter, ou bargain com agree=yes
+	 */
+	public static boolean accepted(String say, boolean modelSaidYes) {
+		String s = " " + norm(say == null ? "" : say) + " ";
+		boolean refuses = REFUSE.matcher(s).find();
+		if (modelSaidYes) return !refuses || ACCEPT.matcher(s).find();
+		return ACCEPT.matcher(s).find() && !refuses;
+	}
+}

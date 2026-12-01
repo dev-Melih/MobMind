@@ -27,6 +27,9 @@ dependencies {
 	implementation "com.k2fsa.sherpa.onnx:sherpa-onnx-jvm:1.13.4"
 	include "com.k2fsa.sherpa.onnx:sherpa-onnx-jvm:1.13.4"
 	include "com.k2fsa.sherpa.onnx:sherpa-onnx-native-lib-win-x64:1.13.4"
+	// Fork pt-BR: sem isto, o runClient do IntelliJ não acha a biblioteca nativa de voz
+	// ("no sherpa-onnx-jni in java.library.path"); no .jar final ela já vem embutida pelo include
+	runtimeOnly "com.k2fsa.sherpa.onnx:sherpa-onnx-native-lib-win-x64:1.13.4"
 }
 
 processResources {

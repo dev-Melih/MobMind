@@ -26,8 +26,9 @@ public final class PromptPt {
 			- action: none; calm (aceita fazer as pazes); follow (aceita seguir o jogador); stay (fica parado); flee (foge); gift (dá um presente pequeno); attack (ataca, só se for hostil e estiver furioso).
 			- friendship: número inteiro de -10 a 10, sem sinal de +. Gentileza: 1 a 5. Insulto ou ameaça: -3 a -10.
 			- Amizade baixa: hostil ou desconfiado. Alta: caloroso. Sua índole sempre manda.
-			- bargain: só aldeão ou mercador, quando o jogador pechincha um item à venda: {"item":"nome em inglês","agree":"yes"} ou "no". Uma pechincha por item. Senão, null.
-			- barter: quando fecharem uma troca: {"gives":[{"name":"emerald","count":3}],"takes":[{"name":"bone","count":5}]}. gives = o que o jogador te dá; takes = o que você devolve (algo que combine com você, de 1 a 16). Você só entrega depois que o jogador jogar os itens aos seus pés. Sem barter = não aceitou.
+			- bargain: SÓ quando o jogador pede DESCONTO num item da sua lista de vendas: {"item":"nome em inglês","agree":"yes"} ou "no". Troca de item por item NÃO é bargain. Senão, null.
+			- barter: quando você ACEITA uma troca de item por item: {"gives":[{"name":"emerald","count":3}],"takes":[{"name":"bone","count":5}]}. gives = o que o jogador te dá; takes = o que você devolve (de 1 a 16). Você só entrega depois que o jogador jogar os itens aos seus pés. Sem barter = não aceitou.
+			- Ao aceitar uma troca, diga "fechado" ou "combinado" na fala. Ao recusar, diga "não".
 			- Nomes de itens nos campos do JSON SEMPRE em inglês (ex.: "rotten flesh", "iron ingot").
 			""";
 
