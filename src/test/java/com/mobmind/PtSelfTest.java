@@ -1,0 +1,80 @@
+package com.mobmind;
+
+import com.mobmind.ai.AffinityPt;
+import com.mobmind.ai.EventsPt;
+import com.mobmind.state.Deliveries;
+
+import java.util.UUID;
+
+/**
+ * Fork pt-BR: testes das partes puras (sem o jogo rodando). Sem bibliotecas de teste:
+ * roda com "java" direto e termina com código 1 se algo falhar.
+ * As frases vêm de logs reais de partidas.
+ */
+public final class PtSelfTest {
+	private static int failures = 0;
+	private static int checks = 0;
+
+	private static void check(boolean ok, String what) {
+		checks++;
+		if (!ok) {
+			failures++;
+			System.out.println("FALHOU: " + what);
+		}
+	}
+
+	public static void main(String[] args) {
+		affinity();
+		events();
+		deliveries();
+		System.out.println(checks + " verificações, " + failures + " falha(s)");
+		if (failures > 0) System.exit(1);
+	}
+
+	private static void affinity() {
+		// acontecimentos nunca são avaliados como fala
+		check(AffinityPt.tone(EventsPt.PREFIX + "Fulano te deu 3 Pão") == AffinityPt.Tone.EVENT, "acontecimento = EVENT");
+		check(AffinityPt.tone("（你听到玩家说：oi）") == AffinityPt.Tone.EVENT, "texto antigo em chinês = EVENT");
+		// fala comum do chat não pode virar acontecimento (bug: todo chat era EVENT)
+		check(AffinityPt.tone("oi") == AffinityPt.Tone.POLITE, "\"oi\" = POLITE");
+		check(AffinityPt.tone("você me da uma batata por um pão?") == AffinityPt.Tone.NEUTRAL, "proposta = NEUTRAL");
+		// ameaças
+		check(AffinityPt.isThreat("Irmão, se você não me der 10 pães agora, eu vou te matar."), "ameaça condicional");
+		check(AffinityPt.isThreat("ou é a sua vida ou é o meu pão"), "ameaça 'sua vida ou'");
+		check(!AffinityPt.isThreat("eu mato a fome com pão"), "\"mato a fome\" não é ameaça");
+		check(!AffinityPt.isThreat(EventsPt.PREFIX + "vou te matar"), "acontecimento não é ameaça");
+		// limites por tom
+		check(AffinityPt.adjust(80, AffinityPt.Tone.EVENT) == 5, "acontecimento: no máximo +5");
+		check(AffinityPt.adjust(5, AffinityPt.Tone.INSULT) == -3, "insulto nunca sobe");
+		check(AffinityPt.adjust(-4, AffinityPt.Tone.POLITE) == 1, "gentileza nunca desce");
+	}
+
+	private static void events() {
+		check(EventsPt.severity(0, 50) == 0 && EventsPt.severity(2, 50) == 1, "gravidade 0 e 1");
+		check(EventsPt.severity(5, 50) == 2 && EventsPt.severity(0, -1) == 2, "gravidade 2");
+		check(EventsPt.villageThing("minecraft:hay_block").contains("feno"), "feno pelo id");
+		check(EventsPt.villageThing("Fardo de Feno").contains("feno"), "feno pelo nome");
+		check(EventsPt.villageThing("Portão de Carvalho").contains("portão"), "portão antes de cerca");
+		check(EventsPt.housebreak("crop", 2, "Trigo").contains("furioso"), "colheita roubada, furioso");
+		// nenhum texto em chinês escapa nos acontecimentos
+		String[] all = {
+				EventsPt.greeting("Ana"), EventsPt.giftReceived("Ana", 3, "Pão"), EventsPt.hurtByPlayer("Ana"),
+				EventsPt.bedThief(true), EventsPt.jobBlockDestroyed("Composteira", 1, false),
+				EventsPt.fire("Ana", true, true), EventsPt.flood("Ana", false), EventsPt.stuck(1, "Ana"),
+				EventsPt.cheatedBarter("Ana", "1 Esmeralda", "1 Terra"), EventsPt.peerAttacked("Ana", "Aldeão", true)};
+		for (String t : all) {
+			check(t != null && !t.isBlank() && !t.matches("(?s).*\\p{IsHan}.*"), "acontecimento em português: " + t);
+		}
+	}
+
+	private static void deliveries() {
+		UUID mob = UUID.randomUUID(), player = UUID.randomUUID();
+		check(Deliveries.describePt(mob, player).contains("ele te deu nada; você deu nada"), "sem entregas");
+		Deliveries.received(mob, player, "Pão", 1);
+		Deliveries.received(mob, player, "Pão", 3);
+		Deliveries.given(mob, player, "Batata", 1);
+		String line = Deliveries.describePt(mob, player);
+		check(line.contains("ele te deu 4 Pão") && line.contains("você deu 1 Batata"), "soma entregas: " + line);
+		check(Deliveries.describePt(UUID.randomUUID(), player).contains("nada"), "outro mob não vê");
+	}
+}

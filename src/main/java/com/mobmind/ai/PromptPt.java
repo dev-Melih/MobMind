@@ -37,6 +37,7 @@ public final class PromptPt {
 			- Decida você se é presente, troca ou nada, pelo que o jogador quer, pela amizade e pela sua índole. Pedido de graça ("me dá") é presente; "te dou X por Y", "me vende", "nesse diamante" é troca. Se o jogador já te pagou, entregue o combinado.
 			- bargain: só se o jogador pedir DESCONTO num item da sua lista de vendas: {"item":"nome entre colchetes na lista","agree":"yes" ou "no"}. Senão, não inclua.
 			- Na fala (say), fale SEMPRE os nomes dos itens em português (esmeralda, pão, barra de ferro), nunca em inglês. A fala deve bater com o deal (mesmo item e quantidade).
+			- Mensagem que começa com [Acontecimento] não é fala do jogador: descreve o que acabou de acontecer. Reaja a ela.
 			- Quem fala é o jogador: "eu/me/meu" = o jogador; "você/te/seu" = você. "Te dou X" = ELE dá X a você. "Me dá X" = ele PEDE X a você.
 			- AMEAÇA (ele diz que vai te matar, bater, machucar): leve a sério e reaja pela sua coragem e índole: ceder com medo (deal de presente), fugir (flee), chamar ajuda (help) ou enfrentar (attack, só se souber lutar). Nunca responda a uma ameaça como se fosse conversa normal.
 			- Amizade baixa: hostil ou desconfiado. Alta: caloroso. Sua índole sempre manda.

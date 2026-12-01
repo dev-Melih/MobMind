@@ -50,7 +50,7 @@ public final class AffinityPt {
 	public static boolean isThreat(String userText) {
 		if (userText == null || userText.isBlank()) return false;
 		String t = userText.strip();
-		if (t.startsWith("(") || t.startsWith("（")) return false;
+		if (t.startsWith("(") || t.startsWith("（") || t.startsWith(EventsPt.PREFIX.strip())) return false;
 		return THREAT_RE.matcher(norm(t)).find();
 	}
 
@@ -60,7 +60,7 @@ public final class AffinityPt {
 		if (userText == null || userText.isBlank()) return Tone.NEUTRAL;
 		String t = userText.strip();
 		// Eventos automáticos chegam como descrição entre parênteses, não como fala do jogador
-		if (t.startsWith("(") || t.startsWith("（")) return Tone.EVENT;
+		if (t.startsWith("(") || t.startsWith("（") || t.startsWith(EventsPt.PREFIX.strip())) return Tone.EVENT;
 		String n = norm(t);
 		if (INSULT_RE.matcher(n).find() || THREAT_RE.matcher(n).find()) return Tone.INSULT;
 		if (POLITE_RE.matcher(n).find()) return Tone.POLITE;
@@ -69,7 +69,12 @@ public final class AffinityPt {
 
 	/** Mudança de amizade que o mod realmente aplica. */
 	public static int adjust(int modelDelta, String userText) {
-		return switch (tone(userText)) {
+		return adjust(modelDelta, tone(userText));
+	}
+
+	/** Mudança de amizade que o mod realmente aplica, com o tom já conhecido. */
+	public static int adjust(int modelDelta, Tone tone) {
+		return switch (tone) {
 			case INSULT -> Math.max(-10, Math.min(modelDelta, -3));
 			case POLITE -> modelDelta <= 0 ? 1 : Math.min(modelDelta, 4);
 			case NEUTRAL -> Math.max(-1, Math.min(modelDelta, 3));

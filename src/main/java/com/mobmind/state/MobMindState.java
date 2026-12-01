@@ -156,6 +156,13 @@ public final class MobMindState {
 		if (player == null || languageCode == null) return;
 		PLAYER_LANGUAGE.put(player.getUUID(), languageCode);
 		MobMindMod.LOGGER.info("[MobMind] Player {} language set to {}", player.getGameProfile().name(), languageCode);
+		if (languageCode.toLowerCase(java.util.Locale.ROOT).startsWith("pt")) {
+			int removed = purgeForeignHistory(player.getUUID());
+			if (removed > 0) {
+				MobMindMod.LOGGER.info("[MobMind] Histórico limpo: {} mensagens em chinês removidas das conversas de {}",
+						removed, player.getGameProfile().name());
+			}
+		}
 	}
 
 	/** 判断玩家是否使用英文界面（优先使用客户端同步的语言，兜底用服务端 Language 类检测） */
@@ -681,10 +688,49 @@ public final class MobMindState {
 	 */
 	public static void recordConversation(UUID entityId, UUID playerId, String role, String content) {
 		if (role == null || content == null || role.isBlank()) return;
-		CONVERSATION_HISTORY
+		List<ConversationEntry> list = CONVERSATION_HISTORY
 				.computeIfAbsent(entityId, k -> new ConcurrentHashMap<>())
-				.computeIfAbsent(playerId, k -> new ArrayList<>())
-				.add(new ConversationEntry(role, content));
+				.computeIfAbsent(playerId, k -> new ArrayList<>());
+		synchronized (list) {
+			list.add(new ConversationEntry(role, content));
+		}
+	}
+
+	private static final java.util.regex.Pattern HAN = java.util.regex.Pattern.compile("\\p{IsHan}");
+
+	/**
+	 * Fork pt-BR: tira do histórico deste jogador as mensagens em chinês (acontecimentos que o mod
+	 * original descrevia em chinês) e a resposta do mob a cada uma delas, que fica sem contexto.
+	 * Idempotente: roda sempre que o jogador entra com o jogo em português.
+	 * @return quantas mensagens saíram
+	 */
+	public static int purgeForeignHistory(UUID playerId) {
+		int removed = 0;
+		for (Map<UUID, List<ConversationEntry>> byPlayer : CONVERSATION_HISTORY.values()) {
+			List<ConversationEntry> list = byPlayer.get(playerId);
+			if (list == null) continue;
+			synchronized (list) {
+				List<ConversationEntry> kept = new ArrayList<>(list.size());
+				boolean dropNextReply = false;
+				for (ConversationEntry e : list) {
+					boolean foreign = e.content() != null && HAN.matcher(e.content()).find();
+					if ("user".equals(e.role())) {
+						dropNextReply = foreign;
+						if (foreign) { removed++; continue; }
+					} else if (foreign || dropNextReply) {
+						dropNextReply = false;
+						removed++;
+						continue;
+					}
+					kept.add(e);
+				}
+				if (kept.size() != list.size()) {
+					list.clear();
+					list.addAll(kept);
+				}
+			}
+		}
+		return removed;
 	}
 
 	/**

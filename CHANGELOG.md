@@ -1,5 +1,29 @@
 # MobMind Changelog
 
+## [fork pt-BR] Etapa 1: cada conversa carrega o próprio texto; acontecimentos em português
+
+### Corrigido
+- **Chat digitado = voz**: no jogo em português, a mensagem no chat vai para o mob mais próximo pelo
+  mesmo caminho da voz (antes ia embrulhada num texto em chinês, contava como "acontecimento", a
+  amizade não avaliava insulto/gentileza e nome/promessas não eram guardados).
+- **Fala trocada no meio**: o texto de cada pedido ficava num mapa global por mob e jogador; um
+  acontecimento no meio (ex.: jogar itens enquanto o mob pensa) trocava a fala, e a resposta era
+  casada com o texto errado. Agora cada pedido é uma "rodada" (`Turn`) que viaja até a resposta.
+- **Histórico sujo**: acontecimentos chegavam à IA em chinês e eram gravados no histórico; o modelo
+  respondia copiando exemplos ("Joga os dois pães que a batata é sua") e isso também ficava gravado.
+  Ao entrar com o jogo em português, mensagens em chinês e as respostas a elas saem do histórico.
+- Troca concluída vira aviso no chat ("Troca concluída com Aldeão: ..."), sem pedir fala à IA.
+- Troca só nasce de conversa com o jogador; resposta a acontecimento pode no máximo dar presente.
+
+### Adicionado
+- `EventsPt`: 45 acontecimentos em português (ataque, socorro, presentes, comida, equipamento,
+  cama, casa, posto de trabalho, vandalismo, sino, baú, plantação, animais, fogo, alagamento,
+  cumprimento, provocação no criativo...). Vão para a IA e para o histórico como
+  "[Acontecimento] ...". Acontecimento ainda sem texto em português (piglin, dragão, lhama,
+  cavalo, gato da bruxa, golem de cobre, ovo gerador...) não vai para a IA no jogo em português.
+- Testes sem bibliotecas: `src/test/java/com/mobmind/PtSelfTest.java` (tom da fala, ameaças,
+  acontecimentos sem chinês, registro de entregas).
+
 ## [fork pt-BR] Fala e troca combinam; o mob sabe o que recebeu de verdade
 
 ### Corrigido
