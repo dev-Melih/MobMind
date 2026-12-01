@@ -1,5 +1,19 @@
 # MobMind Changelog
 
+## [fork pt-BR] Fala e troca combinam; o mob sabe o que recebeu de verdade
+
+### Corrigido
+- Contraproposta não vira troca: o `deal` só vale com acordo FECHADO (o mob aceitou o que o jogador
+  propôs, ou o jogador aceitou a contraproposta). Novo exemplo no pedido.
+- O acordo só é registrado se a fala cita os itens dele (antes: a fala dizia "dois pães e uma cenoura"
+  e o mod registrava outra coisa).
+- Troca nova não apaga a anterior em silêncio: aviso "Troca anterior cancelada" no chat; repetir a
+  mesma troca não gera aviso duplicado.
+
+### Adicionado
+- **Entregas de verdade**: a cada fala o mob recebe o que de fato recebeu e deu nos últimos 5 minutos
+  ("ele te deu nada; você deu 1 Cenoura"). Se o jogador mente ("te dei os pães"), o mob percebe.
+
 ## [fork pt-BR] A IA decide presentes e trocas; ameaças têm consequência
 
 ### Mudado

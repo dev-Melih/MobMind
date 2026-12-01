@@ -417,6 +417,7 @@ public final class GiftActions {
 	}
 
 	private static void confirmReceived(Mob mob, ServerPlayer player, String itemName, int count, net.minecraft.world.item.Item item) {
+		com.mobmind.state.Deliveries.received(mob.getUUID(), player.getUUID(), itemName, count);
 		VillageReputation.spread(mob, player.getUUID(), 8, "deu um presente para");
 		if (!MobMindState.isPlayerPortuguese(player.getUUID())) return;
 		// Promessa cumprida ("vou te trazer 10 trigos" e depois trouxe): lembrança e amizade extra

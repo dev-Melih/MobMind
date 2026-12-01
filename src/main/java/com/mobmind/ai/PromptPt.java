@@ -32,6 +32,8 @@ public final class PromptPt {
 			- action: none; calm (faz as pazes); follow (segue o jogador); stay (fica parado); flee (foge); help (chama ajuda: o golem de ferro da vila ou seu bando vem te defender); attack (você mesmo ataca, se souber lutar).
 			- friendship: inteiro de -10 a 10. Gentileza: 1 a 5. Insulto ou ameaça: -3 a -10. Conversa normal: 0.
 			- deal: SÓ quando VOCÊ decide entregar algo agora. {"give":"item","give_count":N} = presente (de graça). {"give":"item","give_count":N,"get":"item","get_count":N} = troca: você entrega give quando o jogador te entregar get. Itens em inglês, como nos colchetes da lista "Você pode dar". Só itens dessa lista. Sem acordo (recusou, ainda pensando, conversa comum): não inclua deal.
+			- deal é acordo FECHADO: você aceita exatamente o que ele propôs, ou ele acabou de aceitar a SUA contraproposta ("fechado", "pode ser", "beleza"). Contraproposta, pergunta ou "talvez" NÃO tem deal: espere ele responder. A fala tem que dizer o mesmo item e quantidade do deal.
+			- "Entregas de verdade" na situação é o que aconteceu mesmo. Se ele diz que te deu algo que não está lá, ele está mentindo ou se enganou: diga isso.
 			- Decida você se é presente, troca ou nada, pelo que o jogador quer, pela amizade e pela sua índole. Pedido de graça ("me dá") é presente; "te dou X por Y", "me vende", "nesse diamante" é troca. Se o jogador já te pagou, entregue o combinado.
 			- bargain: só se o jogador pedir DESCONTO num item da sua lista de vendas: {"item":"nome entre colchetes na lista","agree":"yes" ou "no"}. Senão, não inclua.
 			- Na fala (say), fale SEMPRE os nomes dos itens em português (esmeralda, pão, barra de ferro), nunca em inglês. A fala deve bater com o deal (mesmo item e quantidade).
@@ -43,6 +45,8 @@ public final class PromptPt {
 			"quero te dar umas esmeraldas" → {"say":"Sério? Que gentileza! Pode jogar aqui.","mood":"happy","action":"none","friendship":3}
 			"me dá um pão?" (você aceita) → {"say":"Toma, um pão pra você.","mood":"calm","action":"none","friendship":1,"deal":{"give":"bread","give_count":1}}
 			"me dá um diamante?" (você não quer) → {"say":"Não, isso vale muito.","mood":"calm","action":"none","friendship":0}
+			"troca esse pão por uma batata?" (você quer mais) → {"say":"Um pão só? Por dois pães eu te dou a batata.","mood":"curious","action":"none","friendship":0}
+			"tá, dois pães então" (aceitou sua contraproposta) → {"say":"Fechado! Joga os dois pães que a batata é sua.","mood":"happy","action":"none","friendship":1,"deal":{"give":"potato","give_count":1,"get":"bread","get_count":2}}
 			"me vende 10 pães por uma esmeralda?" (você aceita) → {"say":"Fechado! Joga a esmeralda aqui que eu te dou os dez pães.","mood":"happy","action":"none","friendship":1,"deal":{"give":"bread","give_count":10,"get":"emerald","get_count":1}}
 			"me dá 3 pães ou eu te mato!" (você é medroso) → {"say":"Tá bom, tá bom! Toma, três pães, não me machuca!","mood":"scared","action":"flee","friendship":-6,"deal":{"give":"bread","give_count":3}}
 			"vou te matar!" (você é corajoso) → {"say":"Ah é? Golem! Socorro, esse aí quer briga!","mood":"angry","action":"help","friendship":-8}

@@ -2395,11 +2395,16 @@ public final class MobAiService {
 				// Fork pt-BR: a própria IA decide (campo deal) se dá um presente, propõe uma troca ou nada.
 				// Nada de adivinhar pela fala: o mod só confere se o item existe e se o mob pode dá-lo.
 				Deal deal = reply.deal();
+				boolean skipSameDeal = false;
 				if (deal != null) {
 					Item give = resolveDealItem(deal.give());
 					Item get = resolveDealItem(deal.get());
 					if (give == null || !BehaviorActions.canGive(mob, give)) {
 						MobMindMod.LOGGER.info("[MobMind] deal ignorado: o mob não tem \"{}\"", deal.give());
+					} else if (!mentions(reply.say(), give) || (get != null && !mentions(reply.say(), get))) {
+						// a fala não confirma o acordo (modelo escreveu uma coisa e decidiu outra): não vale
+						MobMindMod.LOGGER.info("[MobMind] deal ignorado: a fala não cita {}{}", deal.give(),
+								get != null ? " e " + deal.get() : "");
 					} else if (get == null) {
 						MobMindMod.LOGGER.info("[MobMind] IA decidiu dar de presente: {} {}", deal.giveCount(), deal.give());
 						wanted = "attack".equals(wanted) ? "attack" : "gift";
@@ -2410,7 +2415,22 @@ public final class MobAiService {
 					} else {
 						MobMindMod.LOGGER.info("[MobMind] IA decidiu trocar: dá {} {} por {} {}",
 								deal.giveCount(), deal.give(), deal.getCount(), deal.get());
-						dealBarter = new Barter(
+						MobMindState.BarterDeal old = MobMindState.getBarterDeal(mob.getUUID());
+						if (old != null && old.playerId().equals(player.getUUID())) {
+							boolean same = old.gives().size() == 1 && old.takes().size() == 1
+									&& old.gives().get(0).item() == get && old.gives().get(0).count() == deal.getCount()
+									&& old.takes().get(0).item() == give && old.takes().get(0).count() == deal.giveCount();
+							if (same) {
+								MobMindMod.LOGGER.info("[MobMind] deal repetido: a troca já estava combinada");
+								if ("gift".equals(wanted)) wanted = "none";
+								skipSameDeal = true;
+							} else {
+								player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+										"§e[MobMind] Troca anterior com " + mob.getType().getDescription().getString()
+												+ " cancelada: " + reqsPt(old.gives()) + " por " + reqsPt(old.takes()) + "."));
+							}
+						}
+						if (!skipSameDeal) dealBarter = new Barter(
 								List.of(new ItemCatalog.MatchedItem(get, BuiltInRegistries.ITEM.getKey(get).getPath(), deal.getCount())),
 								List.of(new ItemCatalog.MatchedItem(give, BuiltInRegistries.ITEM.getKey(give).getPath(), deal.giveCount())));
 						if ("gift".equals(wanted)) wanted = "none";
@@ -2858,7 +2878,8 @@ public final class MobAiService {
 				com.mobmind.util.WorldSensePt.describe(mob, player) + villageFameLine(mob, playerId),
 				holding, mob.getTarget() == player,
 				grudges, creativeTaunt, offers))
-				+ giveableLinePt(mob) + activeDealLinePt(mob, playerId);
+				+ giveableLinePt(mob) + activeDealLinePt(mob, playerId)
+				+ com.mobmind.state.Deliveries.describePt(mob.getUUID(), playerId);
 
 		List<OpenAiClient.ChatMessage> messages = new ArrayList<>();
 		messages.add(new OpenAiClient.ChatMessage("system", system));
@@ -3167,6 +3188,22 @@ public final class MobAiService {
 			if (!m.isEmpty()) return m.get(0).item();
 		}
 		return null;
+	}
+
+	/** Fork pt-BR: a fala cita este item? (português, com plural; ou o nome em inglês) */
+	private static boolean mentions(String say, Item item) {
+		if (say == null || item == null) return false;
+		String id = BuiltInRegistries.ITEM.getKey(item).toString();
+		for (PtTrade.Item it : PtTrade.findItems(say)) {
+			if (it.id().equals(id)) return true;
+		}
+		String n = PtTrade.norm(say);
+		if (n.contains(PtTrade.norm(BuiltInRegistries.ITEM.getKey(item).getPath().replace('_', ' ')))) return true;
+		String pt = PtTrade.norm(new net.minecraft.world.item.ItemStack(item).getHoverName().getString());
+		for (String w : pt.split(" ")) {
+			if (w.length() >= 4 && n.contains(w.substring(0, Math.max(4, w.length() - 2)))) return true;
+		}
+		return false;
 	}
 
 	private static Bargain parseBargain(JsonObject o) {
