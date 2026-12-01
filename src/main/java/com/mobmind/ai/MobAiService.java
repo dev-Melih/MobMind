@@ -58,6 +58,8 @@ public final class MobAiService {
 		return Math.max(2, MobMindConfig.get().historyMessages);
 	}
 	private static final Map<UUID, Long> LAST_REQUEST = new ConcurrentHashMap<>();
+	/** Fork pt-BR: último comentário automático enviado à IA (qualquer mob) */
+	private static volatile long LAST_AUTO_AI = 0;
 	/** Fork pt-BR: última vez que cada jogador falou com algum mob (para silenciar eventos automáticos) */
 	private static final Map<UUID, Long> LAST_PLAYER_TALK = new ConcurrentHashMap<>();
 	private static final Map<UUID, Long> LAST_HURT_REACT = new ConcurrentHashMap<>();
@@ -315,6 +317,9 @@ public final class MobAiService {
 		}
 		if (!PersonaRegistry.supports(mob) || !withinTalkRange(mob, player)) return;
 		com.mobmind.behavior.ListenHold.hold(mob, player, com.mobmind.behavior.ListenHold.WHILE_RECORDING_MS);
+		// Libera a IA já: o comentário automático de outro mob não deve atrasar a sua fala
+		OpenAiClient.cancelAutoEvent();
+		LAST_PLAYER_TALK.put(player.getUUID(), System.currentTimeMillis());
 	}
 
 	public static void handleSpeak(ServerPlayer player, int entityId, String rawText) {
@@ -334,6 +339,20 @@ public final class MobAiService {
 		String text = rawText.trim();
 		MobMindMod.LOGGER.info("[MobMind] {} falou com {}: \"{}\"", player.getGameProfile().name(),
 				mob.getType().getDescription().getString(), text);
+		if (isPortugueseUi(playerId)) {
+			// Fork pt-BR: guarda o que o jogador conta de si (nome) e o que promete trazer
+			long day = MobMindState.gameDay(mob);
+			String name = PtTrade.statedName(text);
+			if (name != null) {
+				com.mobmind.state.MobMemory.add(mob.getUUID(), playerId, com.mobmind.state.MobMemory.NAME_PREFIX + name, day);
+			}
+			PtTrade.Item promised = PtTrade.promisedItem(text);
+			if (promised != null) {
+				com.mobmind.state.MobMemory.promise(mob.getUUID(), playerId, promised.id());
+				com.mobmind.state.MobMemory.add(mob.getUUID(), playerId, "Prometeu me trazer " + promised.count() + " "
+						+ promised.id().replace("minecraft:", "").replace('_', ' '), day);
+			}
+		}
 		// 跟随邀请：按好感度与外向程度掷骰，决定是否答应跟玩家去看看
 		if (FOLLOW_INVITE.matcher(text).find()) {
 			Personality p = MobMindState.personalityOf(mob);
@@ -2234,6 +2253,7 @@ public final class MobAiService {
 		long nowMs = System.currentTimeMillis();
 		if (fromPlayer) {
 			LAST_PLAYER_TALK.put(player.getUUID(), nowMs);
+			OpenAiClient.cancelAutoEvent();
 			// Fork pt-BR: fica parado olhando para o jogador enquanto pensa na resposta
 			com.mobmind.behavior.ListenHold.hold(mob, player, com.mobmind.behavior.ListenHold.WHILE_THINKING_MS);
 		}
@@ -2250,11 +2270,16 @@ public final class MobAiService {
 				MobMindMod.LOGGER.debug("[MobMind] Auto event skipped (autoEventsUseAi=false)");
 				return;
 			}
+			if (cfg.isLocalEndpoint() && nowMs - LAST_AUTO_AI < cfg.autoEventMinGapSeconds * 1000L) {
+				MobMindMod.LOGGER.debug("[MobMind] Auto event skipped: min gap");
+				return;
+			}
 			if (!MobMindExecutor.tryAcquireApiSlot()) {
 				MobMindMod.LOGGER.debug("[MobMind] Auto event skipped: AI busy (active={}, waiting={})",
 						MobMindExecutor.activeCalls(), MobMindExecutor.playersWaiting());
 				return;
 			}
+			LAST_AUTO_AI = nowMs;
 		}
 
 		MobMindExecutor.runAsync(() -> {
@@ -2282,6 +2307,7 @@ public final class MobAiService {
 			}
 			try {
 				long t0 = System.currentTimeMillis();
+				OpenAiClient.AUTO_EVENT.set(!fromPlayer);
 				List<OpenAiClient.ChatMessage> messages = buildMessages(persona, mob, player, userText);
 				String raw = OpenAiClient.chat(cfg, messages, isPortugueseUi(player.getUUID()));
 				long aiMs = System.currentTimeMillis() - t0;
@@ -2290,6 +2316,11 @@ public final class MobAiService {
 				ParsedReply reply = parse(raw, persona);
 				server.execute(() -> finish(server, player, mob, persona, reply, applyActions));
 			} catch (Exception e) {
+				if (!fromPlayer) {
+					// Evento automático falhou ou foi cancelado porque o jogador começou a falar: sem aviso no chat
+					MobMindMod.LOGGER.info("[MobMind] Evento automático sem resposta: {}", e.getMessage());
+					return;
+				}
 				String errMsg = friendlyErrorMessage(e, cfg);
 				String logMsg = e.getMessage() != null ? e.getMessage() : e.getClass().getName();
 				MobMindMod.LOGGER.warn("[MobMind] AI call failed: {}", logMsg, e);
@@ -2831,8 +2862,9 @@ public final class MobAiService {
 		PtTrade.Proposal tradeProp = currentProposal(player, mob, userText);
 		PtTrade.Item playerGift = tradeProp == null ? PtTrade.playerOffers(userText) : null;
 		PtTrade.Item giftReq = tradeProp == null && playerGift == null ? noteGiftRequest(mob, player, userText) : null;
+		String knownName = com.mobmind.state.MobMemory.knownName(mob.getUUID(), playerId);
 		String situation = PromptPt.situation(new PromptPt.Situation(
-				player.getGameProfile().name(), isFemaleSkin(player), friendship, player.isCreative(),
+				knownName != null ? knownName : player.getGameProfile().name(), isFemaleSkin(player), friendship, player.isCreative(),
 				mob.getHealth(), mob.getMaxHealth(),
 				com.mobmind.util.WorldSensePt.describe(mob, player),
 				holding, mob.getTarget() == player,
@@ -4508,38 +4540,11 @@ public final class MobAiService {
 
 	/** 判断指定位置附近是否有火焰。营火不算，被不燃方块围起来的岩浆池也不算（岩浆若点燃东西会产生火焰方块）。返回最近的火灾位置，没找到返回null */
 	private static BlockPos findFireNearby(ServerLevel level, BlockPos center, int radius) {
-		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-		BlockPos closest = null;
-		double closestDist = Double.MAX_VALUE;
-		for (int dx = -radius; dx <= radius; dx++) {
-			for (int dy = -radius; dy <= radius; dy++) {
-				for (int dz = -radius; dz <= radius; dz++) {
-					cursor.set(center.getX() + dx, center.getY() + dy, center.getZ() + dz);
-					BlockState state = level.getBlockState(cursor);
-					Block block = state.getBlock();
-					String id = BuiltInRegistries.BLOCK.getKey(block).getPath();
-					// 营火/灵魂营火是正常使用的，不算火灾
-					if (id.equals("campfire") || id.equals("soul_campfire")) continue;
-					// 只检测真正的火焰方块（火/灵魂火）= 火灾
-					// 注意：岩浆(lava)不再直接判定为火灾——被圆石/石头等不燃方块围起来的人工岩浆池/壁炉是安全的
-					// 如果岩浆真的点燃了可燃物，会自然产生火焰方块，此时会被检测到
-					boolean isFire = false;
-					try {
-						isFire = block instanceof net.minecraft.world.level.block.BaseFireBlock;
-					} catch (NoClassDefFoundError e) {
-						isFire = id.equals("fire") || id.equals("soul_fire");
-					}
-					if (isFire || id.equals("fire") || id.equals("soul_fire")) {
-						double d = center.distSqr(cursor);
-						if (d < closestDist) {
-							closestDist = d;
-							closest = cursor.immutable();
-						}
-					}
-				}
-			}
-		}
-		return closest;
+		// Fork pt-BR: busca pela paleta das seções (pula seções sem fogo sem ler blocos).
+		// Antes: ~9 mil blocos por aldeão a cada 2 s, com uma busca de nome (texto) por bloco.
+		// Fogo = só blocos de fogo de verdade; fogueira (campfire) e lava cercada não contam.
+		return com.mobmind.util.BlockScan.nearest(level, center, radius,
+				st -> st.getBlock() instanceof net.minecraft.world.level.block.BaseFireBlock);
 	}
 
 	/** 每2秒检查一次：如果村民发现附近有火或自己身上着火，跑向玩家喊救火 */
@@ -4648,35 +4653,15 @@ public final class MobAiService {
 				if (lastAlert != null && now - lastAlert < 30000) continue; // 每个玩家30秒冷却
 
 				// 扫描村民周围12格内：寻找"农田正上方是水"的情况（正常灌溉水在旁边，不会在作物位置上）
-				BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-				BlockPos floodPos = null;
+				// Fork pt-BR: procura só nas seções que têm terra arada (paleta), sem busca de nome por bloco.
+				// Alagado = água em cima da terra arada, dentro da vila e não feita pelo jogador.
 				BlockPos center = villager.blockPosition();
-				int r = 12;
-				outer:
-				for (int dx = -r; dx <= r; dx++) {
-					for (int dy = -2; dy <= 2; dy++) {
-						for (int dz = -r; dz <= r; dz++) {
-							cursor.set(center.getX() + dx, center.getY() + dy, center.getZ() + dz);
-							BlockState state = level.getBlockState(cursor);
-							String id = BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath();
-							// 水（静水或流动水）出现在这个位置
-							boolean isWater = id.equals("water") || id.equals("flowing_water");
-							if (!isWater) continue;
-							// 正下方是农田（farmland）→ 作物被冲了！
-							BlockPos below = cursor.below();
-							BlockState belowState = level.getBlockState(below);
-							String belowId = BuiltInRegistries.BLOCK.getKey(belowState.getBlock()).getPath();
-							if (belowId.equals("farmland")) {
-								// 排除玩家自己锄的田
-								if (com.mobmind.behavior.HouseGuard.isPlayerPlaced(below)) continue;
-								// 必须在村庄结构内
-								if (!isInVillage(level, below)) continue;
-								floodPos = cursor.immutable();
-								break outer;
-							}
-						}
-					}
-				}
+				BlockPos farmland = com.mobmind.util.BlockScan.nearestAt(level, center, 12, 3, 12,
+						st -> st.is(net.minecraft.world.level.block.Blocks.FARMLAND),
+						(pos, st) -> level.getFluidState(pos.above()).is(net.minecraft.tags.FluidTags.WATER)
+								&& !com.mobmind.behavior.HouseGuard.isPlayerPlaced(pos)
+								&& isInVillage(level, pos));
+				BlockPos floodPos = farmland == null ? null : farmland.above();
 
 				if (floodPos == null) continue;
 

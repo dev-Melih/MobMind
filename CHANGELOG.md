@@ -1,5 +1,32 @@
 # MobMind Changelog
 
+## [fork pt-BR] Varredura: desempenho do servidor, fila da IA e relação com os mobs
+
+### Desempenho
+- **Busca de blocos pela paleta das seções** (`util/BlockScan`): TNT, fogo, plantação alagada, feno e
+  plantações maduras. Seções sem o bloco procurado são puladas sem ler nada. Antes, só a busca de TNT
+  lia ~17 mil blocos por mob a cada segundo; a de fogo, ~9 mil blocos por aldeão a cada 2 s, com busca
+  de nome (texto) por bloco.
+- **Tarefas periódicas escalonadas**: os contadores começam defasados, para várias varreduras não
+  rodarem no mesmo tick.
+- **A sua fala interrompe comentário automático**: se outro mob estiver usando a IA para um comentário
+  espontâneo, ele é cancelado quando você começa a gravar.
+- **Intervalo mínimo entre comentários automáticos** (`autoEventMinGapSeconds`, padrão 40 s, somando todos os mobs).
+- Log "TntFear.tick called" (1 linha por segundo) removido.
+
+### Relação com os mobs
+- O mob **lembra o seu nome** ("meu nome é Lucas", "pode me chamar de Lu") e passa a te chamar por ele.
+- **Promessas**: "vou te trazer 10 trigos" vira lembrança; ao entregar o item, o mob registra que você
+  cumpriu e a amizade sobe +5.
+- **Sem repetir o mesmo aviso**: monstros por perto só entram no pedido quando mudam ou depois de 90 s.
+
+### Corrigido
+- "2 packs de pão" entregava **1 pão**: agora "packs", "pacotes", "stacks", "dúzias" (plural),
+  "meia dúzia" e "vinte e cinco" são entendidos (até 9 packs).
+- Recompensa maior que um pack é entregue em montes de 64.
+- Com o inventário quase cheio, a recompensa inteira caía no chão além da parte que coube (itens duplicados).
+- O medo de TNT quase nunca rodava (o intervalo era checado em dois relógios que não se alinham).
+
 ## [fork pt-BR] gemma3:4b e GPU integrada
 
 ### Mudado

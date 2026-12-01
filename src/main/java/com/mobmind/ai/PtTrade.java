@@ -361,7 +361,7 @@ public final class PtTrade {
 		}
 		hits.sort(Comparator.comparingInt(Hit::pos));
 		List<Item> out = new ArrayList<>();
-		for (Hit h : hits) out.add(new Item(h.id(), Math.max(1, Math.min(64, h.count()))));
+		for (Hit h : hits) out.add(new Item(h.id(), Math.max(1, Math.min(64 * 9, h.count())))); // até 9 packs
 		return out;
 	}
 
@@ -419,6 +419,39 @@ public final class PtTrade {
 		return null;
 	}
 
+	// ---------- fatos que o jogador conta: nome e promessas ----------
+
+	private static final Pattern NAME = Pattern.compile(
+			"(?iu)\\b(?:meu nome [ée]|me chamo|pode me chamar de|me chama de|meu apelido [ée])\\s+([A-Za-zÀ-ÿ]{2,20})");
+	private static final java.util.Set<String> NOT_NAMES = java.util.Set.of(
+			"de", "do", "da", "o", "a", "um", "uma", "que", "nao", "não", "isso", "esse", "voce", "você", "seu", "teu");
+
+	/** Nome que o jogador disse ter ("meu nome é Lucas", "pode me chamar de Lu"), ou null. */
+	public static String statedName(String text) {
+		if (text == null) return null;
+		Matcher m = NAME.matcher(text);
+		if (!m.find()) return null;
+		String n = m.group(1);
+		if (NOT_NAMES.contains(n.toLowerCase(java.util.Locale.ROOT))) return null;
+		return Character.toUpperCase(n.charAt(0)) + n.substring(1);
+	}
+
+	private static final Pattern PROMISE = Pattern.compile(
+			"\\b(vou te trazer|vou te dar|te trago|eu trago|vou trazer|prometo|depois te dou|amanha te dou|vou arrumar|vou conseguir)\\b");
+
+	/** Item que o jogador promete trazer/dar depois ("vou te trazer 10 trigos"), ou null. */
+	public static Item promisedItem(String text) {
+		if (text == null || text.isBlank() || parse(text) != null) return null;
+		for (String sentence : text.split("[.!?;\n]+")) {
+			String n = " " + norm(sentence) + " ";
+			Matcher m = PROMISE.matcher(n);
+			if (!m.find()) continue;
+			List<Item> items = findItems(n.substring(m.start()));
+			if (!items.isEmpty()) return items.get(0);
+		}
+		return null;
+	}
+
 	/** Palavras comuns que nunca devem ser lidas como item, mesmo parecidas ("seja" ~ "sela") */
 	private static final java.util.Set<String> COMMON_WORDS = java.util.Set.of(
 			"seja", "pode", "para", "pela", "pelo", "mais", "cara", "casa", "vida", "dele", "dela", "isso", "esse",
@@ -432,7 +465,7 @@ public final class PtTrade {
 		String[] before = p.substring(0, pos).trim().split(" ");
 		int i = before.length - 1;
 		while (i >= 0 && FILLER.matcher(before[i]).matches()) i--;
-		return i >= 0 && (before[i].matches("\\d{1,3}") || NUMBERS.containsKey(before[i]));
+		return i >= 0 && (before[i].matches("\\d{1,3}") || NUMBERS.containsKey(before[i]) || UNITS.containsKey(before[i]));
 	}
 
 	/** Item de nome de uma palavra mais parecido (distância de edição 1, ou 2 para palavras de 7+ letras) */
@@ -477,18 +510,43 @@ public final class PtTrade {
 	}
 
 	/** Número logo antes do item, pulando "de", "meu", "seus"... ("15 barras de ferro", "uma duzia de ovos") */
+	/** Unidades que multiplicam o número antes: "2 packs" = 128, "meia dúzia" = 6, "3 stacks" = 192. */
+	private static final Map<String, Integer> UNITS = Map.ofEntries(
+			Map.entry("duzia", 12), Map.entry("duzias", 12), Map.entry("pack", 64), Map.entry("packs", 64),
+			Map.entry("pacote", 64), Map.entry("pacotes", 64), Map.entry("status", 64), Map.entry("stack", 64),
+			Map.entry("stacks", 64), Map.entry("estaque", 64), Map.entry("estaques", 64));
+
 	private static int countBefore(String p, int pos) {
 		String[] before = p.substring(0, pos).trim().split(" ");
 		int i = before.length - 1;
 		while (i >= 0 && FILLER.matcher(before[i]).matches()) i--;
 		if (i < 0) return 1;
 		String w = before[i];
+		Integer unit = UNITS.get(w);
+		if (unit != null) {
+			// número antes da unidade: "2 packs", "duas duzias", "meia duzia", "um pack"
+			if (i > 0) {
+				String q = before[i - 1];
+				if (q.equals("meia") || q.equals("meio")) return unit / 2;
+				int k = numberWord(before, i - 1);
+				if (k > 0) return Math.min(k * unit, 64 * 9);
+			}
+			return unit;
+		}
+		int k = numberWord(before, i);
+		return k > 0 ? k : 1;
+	}
+
+	/** Número escrito em before[i]: dígitos, "cinco", ou composto "vinte e cinco". 0 se não for número. */
+	private static int numberWord(String[] before, int i) {
+		String w = before[i];
 		if (w.matches("\\d{1,3}")) return Integer.parseInt(w);
 		Integer n = NUMBERS.get(w);
-		if (n == null) return 1;
-		// "meia duzia" = 6; "uma duzia" = 12; "um pack" = 64
-		if ((w.equals("duzia") || w.equals("pack") || w.equals("status") || w.equals("pacote")) && i > 0 && before[i - 1].equals("meia")) {
-			return n / 2;
+		if (n == null || UNITS.containsKey(w)) return 0;
+		// "vinte e cinco": unidade depois de "e" e dezena antes
+		if (n < 10 && i >= 2 && before[i - 1].equals("e")) {
+			Integer tens = NUMBERS.get(before[i - 2]);
+			if (tens != null && tens >= 20 && tens % 10 == 0) return tens + n;
 		}
 		return n;
 	}

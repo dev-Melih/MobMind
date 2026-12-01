@@ -104,7 +104,7 @@ public final class OpenAiClient {
 				.build();
 
 		long t0 = System.currentTimeMillis();
-		HttpResponse<String> resp = CLIENT.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+		HttpResponse<String> resp = sendTracked(req);
 		// Fork pt-BR: modelos sem modo de pensamento (gemma3, llama...) podem recusar o campo "think": tenta sem ele
 		if (resp.statusCode() / 100 != 2 && resp.body() != null && resp.body().toLowerCase().contains("think")) {
 			body.remove("think");
@@ -240,6 +240,47 @@ public final class OpenAiClient {
 		} catch (Exception ignored) {
 			// métricas são só informativas
 		}
+	}
+
+	// ---------- Fork pt-BR: fala do jogador interrompe evento automático ----------
+
+	/** Marca a thread atual como evento automático (comentário espontâneo de um mob). */
+	public static final ThreadLocal<Boolean> AUTO_EVENT = ThreadLocal.withInitial(() -> false);
+	private static volatile java.util.concurrent.CompletableFuture<HttpResponse<String>> autoInFlight;
+
+	/**
+	 * Envia o pedido. Se for evento automático, guarda a referência para poder cancelar:
+	 * quando o jogador começa a falar, o comentário automático é abortado (o Ollama para de gerar
+	 * quando a conexão cai) e a IA fica livre para a fala do jogador na hora.
+	 */
+	private static HttpResponse<String> sendTracked(HttpRequest req) throws IOException, InterruptedException {
+		if (!AUTO_EVENT.get()) {
+			return CLIENT.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+		}
+		var future = CLIENT.sendAsync(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+		autoInFlight = future;
+		try {
+			return future.get();
+		} catch (java.util.concurrent.CancellationException e) {
+			throw new IOException("evento automático cancelado: o jogador começou a falar");
+		} catch (java.util.concurrent.ExecutionException e) {
+			Throwable c = e.getCause();
+			if (c instanceof IOException io) throw io;
+			throw new IOException(c == null ? e.toString() : c.toString(), c);
+		} finally {
+			if (autoInFlight == future) autoInFlight = null;
+		}
+	}
+
+	/** Cancela o evento automático em andamento, se houver. Retorna true se cancelou algo. */
+	public static boolean cancelAutoEvent() {
+		var f = autoInFlight;
+		if (f != null && !f.isDone()) {
+			f.cancel(true);
+			MobMindMod.LOGGER.info("[MobMind] Evento automático cancelado para o jogador falar");
+			return true;
+		}
+		return false;
 	}
 
 	/**

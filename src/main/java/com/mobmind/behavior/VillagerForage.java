@@ -423,13 +423,12 @@ public final class VillagerForage {
 	private static boolean tryHayBale(ServerLevel level, Villager villager) {
 		BlockPos origin = villager.blockPosition();
 		int r = BLOCK_RADIUS;
-		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-		for (int dx = -r; dx <= r; dx++) {
-			for (int dy = -r; dy <= r; dy++) {
-				for (int dz = -r; dz <= r; dz++) {
-					cursor.set(origin.getX() + dx, origin.getY() + dy, origin.getZ() + dz);
-					BlockState state = level.getBlockState(cursor);
-					if (!(state.getBlock() instanceof HayBlock)) continue;
+		// Fork pt-BR: busca pela paleta das seções (só lê blocos onde existe fardo de feno)
+		BlockPos cursor = com.mobmind.util.BlockScan.nearest(level, origin, r, st -> st.getBlock() instanceof HayBlock);
+		if (cursor == null) return false;
+		{
+			{
+				{
 					// 1 干草捆 = 9 小麦 = 3 面包；不掉落方块（村民直接获得面包）
 				if (!canReachOrMoveTo(villager, cursor)) return true; // 太远走过去，下轮再拆
 				BlockPos below = cursor.below();
@@ -457,16 +456,18 @@ public final class VillagerForage {
 	private static boolean tryHarvestCrop(ServerLevel level, Villager villager) {
 		BlockPos origin = villager.blockPosition();
 		int r = BLOCK_RADIUS;
-		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-		for (int dx = -r; dx <= r; dx++) {
-			for (int dy = -r; dy <= r; dy++) {
-				for (int dz = -r; dz <= r; dz++) {
-					cursor.set(origin.getX() + dx, origin.getY() + dy, origin.getZ() + dz);
+		// Fork pt-BR: busca pela paleta das seções (só lê blocos onde existe plantação);
+		// pega a plantação madura mais próxima
+		BlockPos cursor = com.mobmind.util.BlockScan.nearestAt(level, origin, r, r, r,
+				st -> st.getBlock() instanceof CropBlock,
+				(pos, st) -> st.getBlock() instanceof CropBlock c && c.isMaxAge(st) && cropFoodItem(c) != null);
+		if (cursor == null) return false;
+		{
+			{
+				{
 					BlockState state = level.getBlockState(cursor);
-					if (!(state.getBlock() instanceof CropBlock crop)) continue;
-					if (!crop.isMaxAge(state)) continue;
+					CropBlock crop = (CropBlock) state.getBlock();
 					Item foodItem = cropFoodItem(crop);
-					if (foodItem == null) continue;
 				boolean lowHp = villager.getHealth() < villager.getMaxHealth() * 0.7f;
 				// 收获作物：重置为幼龄（模拟收获+留种重新播种，作物方块保留继续生长），村民直接获得对应食物
 				if (!canReachOrMoveTo(villager, cursor)) return true; // 太远走过去，下轮再收

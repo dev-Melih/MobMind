@@ -45,7 +45,9 @@ public final class WorldSensePt {
 
 		try {
 			String danger = dangers(mob, player);
-			if (!danger.isEmpty()) sb.append("- Monstros perto do jogador: ").append(danger).append(".\n");
+			if (!danger.isEmpty() && isNews(mob.getUUID(), danger)) {
+				sb.append("- Monstros perto do jogador: ").append(danger).append(".\n");
+			}
 		} catch (Exception ignored) {}
 
 		try {
@@ -53,6 +55,22 @@ public final class WorldSensePt {
 			if (!self.isEmpty()) sb.append("- Você: ").append(self).append(".\n");
 		} catch (Exception ignored) {}
 		return sb.toString();
+	}
+
+	// ---------- novidade (evita o mob repetir o mesmo aviso a cada fala) ----------
+
+	private record Seen(String what, long ms) {}
+	private static final java.util.Map<java.util.UUID, Seen> LAST_DANGER = new java.util.concurrent.ConcurrentHashMap<>();
+	/** Depois deste tempo o mesmo perigo pode ser lembrado de novo. */
+	private static final long REPEAT_AFTER_MS = 90_000;
+
+	/** O perigo é novidade para este mob (mudou, ou faz tempo que não falamos dele)? */
+	private static boolean isNews(java.util.UUID mob, String what) {
+		long now = System.currentTimeMillis();
+		Seen last = LAST_DANGER.get(mob);
+		if (last != null && last.what().equals(what) && now - last.ms() < REPEAT_AFTER_MS) return false;
+		LAST_DANGER.put(mob, new Seen(what, now));
+		return true;
 	}
 
 	// ---------- partes ----------

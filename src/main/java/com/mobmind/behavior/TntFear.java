@@ -34,8 +34,8 @@ public final class TntFear {
 
 	public static void tick(MinecraftServer server) {
 		long gameTime = server.overworld().getLevelData().getGameTime();
-		com.mobmind.MobMindMod.LOGGER.info("[MobMind] TntFear.tick called, gameTime={}", gameTime);
-		if (gameTime % CHECK_INTERVAL != 0) return;
+		// (o intervalo de 1 s já é controlado pelo contador em MobMindMod; checar gameTime aqui fazia
+		//  a varredura quase nunca rodar, porque o contador e o relógio do mundo não ficam alinhados)
 
 		for (ServerLevel level : server.getAllLevels()) {
 			Set<UUID> seen = new HashSet<>();
@@ -73,7 +73,7 @@ public final class TntFear {
 					}
 				}
 			}
-			com.mobmind.MobMindMod.LOGGER.info("[MobMind] TNT fear scan: level={}, checked={}, flee={}",
+			if (fleeCount > 0) com.mobmind.MobMindMod.LOGGER.info("[MobMind] TNT fear scan: level={}, checked={}, flee={}",
 					level.dimension().toString(), checked, fleeCount);
 		}
 	}
@@ -83,20 +83,13 @@ public final class TntFear {
 		BlockPos nearest = null;
 		double bestDist = Double.MAX_VALUE;
 		int r = TNT_SCAN_RADIUS;
-		for (int dx = -r; dx <= r; dx++) {
-			for (int dy = -r; dy <= r; dy++) {
-				for (int dz = -r; dz <= r; dz++) {
-					if (dx * dx + dy * dy + dz * dz > r * r) continue;
-					BlockPos pos = center.offset(dx, dy, dz);
-					if (level.getBlockState(pos).is(Blocks.TNT)) {
-						double d = pos.distSqr(center);
-						if (d < bestDist) {
-							bestDist = d;
-							nearest = pos;
-						}
-					}
-				}
-			}
+		// Fork pt-BR: busca pela paleta das seções do chunk (pula seções sem TNT sem ler blocos).
+		// Antes eram ~17 mil leituras de bloco por mob, todo segundo.
+		BlockPos block = com.mobmind.util.BlockScan.nearest(level, center, r,
+				st -> st.is(Blocks.TNT));
+		if (block != null && block.distSqr(center) <= (double) r * r) {
+			nearest = block;
+			bestDist = block.distSqr(center);
 		}
 		// 已点燃的 TNT 实体
 		for (var primed : level.getEntitiesOfClass(net.minecraft.world.entity.item.PrimedTnt.class,

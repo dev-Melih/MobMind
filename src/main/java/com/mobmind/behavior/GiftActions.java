@@ -365,7 +365,7 @@ public final class GiftActions {
 			MobMindState.addStoredFood(mob, count);
 			mob.setPersistenceRequired();
 			ie.discard();
-			confirmReceived(mob, player, foodName, count);
+			confirmReceived(mob, player, foodName, count, stack.getItem());
 			if (PersonaRegistry.supports(mob)) {
 				MobMindState.adjustFriendship(mob, player.getUUID(), 3);
 				MobAiService.onFoodStored(mob, player, foodName, count);
@@ -375,11 +375,12 @@ public final class GiftActions {
 
 		// 没满血：立即吃掉回血
 		String foodName = stack.getHoverName().getString();
+		net.minecraft.world.item.Item foodItem = stack.getItem(); // antes de consumir (pilha vazia vira ar)
 		mob.heal(heal);
 		mob.level().playSound(null, mob.getX(), mob.getY(), mob.getZ(),
 				SoundEvents.GENERIC_EAT, SoundSource.NEUTRAL, 1.0f, 1.0f);
 		shrinkOrRemove(ie, 1);
-		confirmReceived(mob, player, foodName, 1);
+		confirmReceived(mob, player, foodName, 1, foodItem);
 		if (PersonaRegistry.supports(mob)) {
 			MobMindState.adjustFriendship(mob, player.getUUID(), 3);
 			MobAiService.onFoodFed(mob, player, foodName, heal);
@@ -391,6 +392,7 @@ public final class GiftActions {
 		// 先保存物品名和数量（消耗前），避免 discard 后变成空气
 		String giftName = stack.getHoverName().getString();
 		int giftCount = stack.getCount();
+		net.minecraft.world.item.Item giftItem = stack.getItem();
 		// 村民等拥有背包的生物：把礼物放进背包，这样也能用于后续交易交付
 		if (mob instanceof net.minecraft.world.entity.npc.InventoryCarrier carrier) {
 			net.minecraft.world.item.ItemStack remaining = carrier.getInventory().addItem(stack.copy());
@@ -402,7 +404,7 @@ public final class GiftActions {
 		} else {
 			ie.discard();
 		}
-		confirmReceived(mob, player, giftName, giftCount);
+		confirmReceived(mob, player, giftName, giftCount, giftItem);
 		if (PersonaRegistry.supports(mob)) {
 			MobMindState.adjustFriendship(mob, player.getUUID(), 5);
 			MobAiService.onGiftReceived(mob, player, giftName, giftCount);
@@ -411,7 +413,18 @@ public final class GiftActions {
 
 	/** Fork pt-BR: aviso imediato no chat de que o mob recebeu, antes mesmo da IA responder. */
 	private static void confirmReceived(Mob mob, ServerPlayer player, String itemName, int count) {
+		confirmReceived(mob, player, itemName, count, null);
+	}
+
+	private static void confirmReceived(Mob mob, ServerPlayer player, String itemName, int count, net.minecraft.world.item.Item item) {
 		if (!MobMindState.isPlayerPortuguese(player.getUUID())) return;
+		// Promessa cumprida ("vou te trazer 10 trigos" e depois trouxe): lembrança e amizade extra
+		if (item != null && com.mobmind.state.MobMemory.fulfill(mob.getUUID(), player.getUUID(),
+				net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item).toString())) {
+			com.mobmind.state.MobMemory.add(mob.getUUID(), player.getUUID(),
+					"Cumpriu a promessa e me trouxe " + itemName, MobMindState.gameDay(mob));
+			MobMindState.adjustFriendship(mob, player.getUUID(), 5);
+		}
 		player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
 				"§a[MobMind] " + mob.getType().getDescription().getString() + " recebeu: §f" + itemName + " ×" + count));
 		com.mobmind.state.MobMemory.add(mob.getUUID(), player.getUUID(),

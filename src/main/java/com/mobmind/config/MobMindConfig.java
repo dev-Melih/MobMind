@@ -105,6 +105,11 @@ public class MobMindConfig {
 	public boolean ollamaJsonMode = true;
 	/** Com IA local, eventos automáticos não chamam a IA por esses segundos depois de o jogador falar. */
 	public int autoEventQuietSeconds = 45;
+	/**
+	 * Fork pt-BR: intervalo mínimo (segundos) entre dois comentários automáticos que usam a IA,
+	 * somando todos os mobs. Com modelo 4B num PC fraco cada um ocupa a IA por ~20 s.
+	 */
+	public int autoEventMinGapSeconds = 40;
 	/** Segundos que uma fala do jogador espera na fila antes de desistir. */
 	public int playerWaitSeconds = 60;
 

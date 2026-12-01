@@ -77,6 +77,32 @@ public final class MobMemory {
 		return "há " + daysAgo + " dias";
 	}
 
+	// ---------- nome e promessas ----------
+
+	public static final String NAME_PREFIX = "O nome dele é ";
+
+	/** Nome que o jogador disse a este mob (a lembrança mais recente), ou null. */
+	public static String knownName(UUID mob, UUID player) {
+		List<Fact> facts = get(mob, player);
+		for (int i = facts.size() - 1; i >= 0; i--) {
+			String t = facts.get(i).text();
+			if (t.startsWith(NAME_PREFIX)) return t.substring(NAME_PREFIX.length()).trim();
+		}
+		return null;
+	}
+
+	/** Promessa em aberto: o jogador disse que traria este item (id) a este mob. Não é salva no disco. */
+	private static final Map<String, String> PROMISES = new ConcurrentHashMap<>();
+
+	public static void promise(UUID mob, UUID player, String itemId) {
+		PROMISES.put(mob + ":" + player, itemId);
+	}
+
+	/** Se havia promessa deste item, remove e retorna true (o jogador cumpriu). */
+	public static boolean fulfill(UUID mob, UUID player, String itemId) {
+		return PROMISES.remove(mob + ":" + player, itemId);
+	}
+
 	/** Esquece tudo sobre um mob (ex.: ele morreu). */
 	public static void forget(UUID mob) {
 		FACTS.remove(mob);

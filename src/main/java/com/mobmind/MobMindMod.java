@@ -61,27 +61,29 @@ public class MobMindMod implements ModInitializer {
 	public static final Item FRIEND_SELECTOR = new FriendSelectorItem(
 			new Item.Properties().setId(FRIEND_SELECTOR_ID).stacksTo(1));
 
+	// Fork pt-BR: contadores começam em valores diferentes para as tarefas periódicas não caírem
+	// todas no mesmo tick (antes, a cada 2–3 s várias varreduras rodavam juntas e davam travadinha)
 	private int saveCounter = 0;
-	private int greetCounter = 0;
+	private int greetCounter = 71;
 	private int barterCounter = 0;
-	private int bedCounter = 0;
-	private int houseGuardCounter = 0;
-	private int foodRequestCounter = 0;
-	private int autoEatCounter = 0;
-	private int villagerForageCounter = 0;
-	private int giftCounter = 0;
-	private int tntCounter = 0;
-	private int deathRecoveryCounter = 0;
-	private int pathBlockCounter = 0;
-	private int stuckCheckCounter = 0;
-	private int spontaneousGiftCounter = 0;
-	private int villagerGossipCounter = 0;
-	private int temptReactCounter = 0;
-	private int unleashCheckCounter = 0;
-	private int livestockTemptCounter = 0;
-	private int saddleCheckCounter = 0;
-	private int fireAlertCounter = 0;
-	private int floodAlertCounter = 0;
+	private int bedCounter = 1;
+	private int houseGuardCounter = 52;
+	private int foodRequestCounter = 97;
+	private int autoEatCounter = 5;
+	private int villagerForageCounter = 25;
+	private int giftCounter = 2;
+	private int tntCounter = 3;
+	private int deathRecoveryCounter = 6;
+	private int pathBlockCounter = 9;
+	private int stuckCheckCounter = 21;
+	private int spontaneousGiftCounter = 333;
+	private int villagerGossipCounter = 177;
+	private int temptReactCounter = 11;
+	private int unleashCheckCounter = 12;
+	private int livestockTemptCounter = 45;
+	private int saddleCheckCounter = 15;
+	private int fireAlertCounter = 31;
+	private int floodAlertCounter = 17;
 	/** 生物被挡路累计tick数：mob uuid -> 连续被挡tick计数 */
 	private static final Map<UUID, Integer> BLOCKED_TICKS = new ConcurrentHashMap<>();
 	/** 生物卡住追踪：mob uuid -> [上次位置X, 上次位置Y, 上次位置Z, 连续不动tick数] */

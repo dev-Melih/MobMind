@@ -520,14 +520,22 @@ public class BarterActions {
 	}
 
 	private static void dropRewardToPlayer(ServerLevel level, ServerPlayer player, Mob mob, ItemStack reward) {
-		if (!player.addItem(reward.copy())) {
-			// 背包满了才丢地上：不设thrower（避免MobMixin当作玩家丢的物品触发距离限制），
-			// pickUpDelay=0让玩家立刻能捡，markRewardItem保护60秒防止生物捡回
-			ItemEntity drop = new ItemEntity(level, player.getX(), player.getY() + 0.3, player.getZ(), reward);
-			drop.setPickUpDelay(0);
-			long gameTime = level.getLevelData().getGameTime();
-			MobMindState.markRewardItem(drop.getUUID(), gameTime);
-			level.addFreshEntity(drop);
+		// Fork pt-BR: quantidades acima de um pack (ex.: 2 packs de pão = 128) viram vários montes de 64;
+		// e se o inventário couber só uma parte, só o RESTO cai no chão (antes caía tudo de novo = itens duplicados)
+		int left = reward.getCount();
+		int max = Math.max(1, reward.getMaxStackSize());
+		while (left > 0) {
+			ItemStack part = reward.copyWithCount(Math.min(left, max));
+			left -= part.getCount();
+			player.addItem(part); // part fica com o que não coube
+			if (!part.isEmpty()) {
+				// 背包满了才丢地上：不设thrower，pickUpDelay=0让玩家立刻能捡，markRewardItem保护60秒防止生物捡回
+				ItemEntity drop = new ItemEntity(level, player.getX(), player.getY() + 0.3, player.getZ(), part);
+				drop.setPickUpDelay(0);
+				long gameTime = level.getLevelData().getGameTime();
+				MobMindState.markRewardItem(drop.getUUID(), gameTime);
+				level.addFreshEntity(drop);
+			}
 		}
 	}
 
