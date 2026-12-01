@@ -146,6 +146,51 @@ public final class LocalVoice {
 		clientLanguage = languageCode;
 	}
 
+	/** Jogo em português (pt_br / pt_pt)? */
+	public static boolean isPortugueseClient() {
+		String l = clientLanguage;
+		return l != null && l.toLowerCase(Locale.ROOT).startsWith("pt");
+	}
+
+	/**
+	 * Fork pt-BR: vozes Piper pt_BR instaladas ao lado do modelo configurado (pastas vits-piper-pt_BR-*),
+	 * em ordem alfabética. Vazio se o recurso estiver desligado ou se o modelo configurado não for Piper pt_BR.
+	 */
+	public static java.util.List<Path> ptPiperVoices(MobMindConfig cfg) {
+		if (!cfg.ttsMultiVoicePt || !isPortugueseClient() || !"vits".equals(ttsType(cfg))) return java.util.List.of();
+		Path current = Path.of(cfg.ttsModelDir);
+		Path root = current.getParent();
+		if (root == null || !Files.isDirectory(root)) return java.util.List.of();
+		java.util.Set<String> skip = new java.util.HashSet<>();
+		for (String x : (cfg.ttsSkipVoices == null ? "" : cfg.ttsSkipVoices).split(",")) {
+			if (!x.isBlank()) skip.add(x.trim().toLowerCase(Locale.ROOT));
+		}
+		java.util.List<Path> out = new java.util.ArrayList<>();
+		try (Stream<Path> s = Files.list(root)) {
+			for (Path d : s.filter(Files::isDirectory).sorted().toList()) {
+				String n = d.getFileName().toString().toLowerCase(Locale.ROOT);
+				if (!n.startsWith("vits-piper-pt_br-")) continue;
+				String voice = n.substring("vits-piper-pt_br-".length());
+				boolean skipped = false;
+				for (String k : skip) if (voice.startsWith(k)) { skipped = true; break; }
+				if (skipped) continue;
+				if (firstOnnx(d) != null && Files.isRegularFile(d.resolve("tokens.txt"))) out.add(d);
+			}
+		} catch (IOException ignored) {}
+		return out;
+	}
+
+	/** Fork pt-BR: vozes do Kokoro em português do Brasil (pf_dora, pm_alex, pm_santa). */
+	public static final int[] KOKORO_PT_VOICES = {42, 43, 44};
+
+	/** Arquivo do modelo Kokoro: model.onnx (normal) ou model.int8.onnx (versão leve). */
+	public static Path kokoroModel(Path dir) {
+		Path normal = dir.resolve("model.onnx");
+		if (Files.isRegularFile(normal)) return normal;
+		Path int8 = dir.resolve("model.int8.onnx");
+		return Files.isRegularFile(int8) ? int8 : normal;
+	}
+
 	/**
 	 * Idioma para o Whisper: sttLanguage da configuração se o usuário mudou do padrão ("zh");
 	 * senão o idioma do jogo (pt_br → "pt"); senão vazio = Whisper detecta sozinho.
@@ -329,7 +374,9 @@ public final class LocalVoice {
 	 */
 	public static float speedFor(MobMindConfig cfg, String mobKey) {
 		float base = (float) cfg.ttsSpeed;
-		if (!cfg.ttsVaryPerMob || voiceCount(cfg) > 1 || mobKey == null) return base;
+		boolean fewVoices = voiceCount(cfg) <= 1 || ("kokoro".equals(ttsType(cfg)) && isPortugueseClient())
+				|| !ptPiperVoices(cfg).isEmpty();
+		if (!cfg.ttsVaryPerMob || !fewVoices || mobKey == null) return base;
 		float[] factors = {0.88f, 0.94f, 1.0f, 1.06f, 1.12f};
 		return base * factors[Math.floorMod(mobKey.hashCode(), factors.length)];
 	}
@@ -398,6 +445,11 @@ public final class LocalVoice {
 	 * 英文模式下，若使用默认中文池（45-52）且用户未强制/自定义，则映射到英文音色（0-7）。
 	 */
 	public static int voiceIdForLocale(int voiceId, MobMindConfig cfg, boolean english) {
+		// Fork pt-BR: com Kokoro e jogo em português, cada mob usa uma das 3 vozes brasileiras (estável por mob)
+		if (isPortugueseClient() && "kokoro".equals(ttsType(cfg))
+				&& cfg.forceTtsVoiceId < 0 && (cfg.ttsVoicePool == null || cfg.ttsVoicePool.isBlank())) {
+			return KOKORO_PT_VOICES[Math.floorMod(voiceId, KOKORO_PT_VOICES.length)];
+		}
 		if (!english) return voiceId;
 		if (cfg.forceTtsVoiceId >= 0) return voiceId; // 用户强制，不覆盖
 		if (cfg.ttsVoicePool != null && !cfg.ttsVoicePool.isBlank()) return voiceId; // 自定义池，不覆盖

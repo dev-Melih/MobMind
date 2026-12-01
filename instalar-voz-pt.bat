@@ -40,8 +40,17 @@ call :instalar "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8" "%BASE_ASR%/sherpa-o
 if errorlevel 1 goto :falhou
 rem call :instalar "sherpa-onnx-whisper-base" "%BASE_ASR%/sherpa-onnx-whisper-base.tar.bz2" "base-tokens.txt"
 
-rem  Voz dos mobs: Piper pt-BR
+rem  Voz dos mobs: Piper pt-BR (faber e a voz principal)
 call :instalar "vits-piper-pt_BR-faber-medium" "%BASE_TTS%/vits-piper-pt_BR-faber-medium.tar.bz2" "tokens.txt"
+if errorlevel 1 goto :falhou
+rem  Vozes extras: cada mob ganha uma (dii = feminina; cadu, jeff, miro, faber = masculinas). ~60 MB cada.
+call :instalar "vits-piper-pt_BR-cadu-medium" "%BASE_TTS%/vits-piper-pt_BR-cadu-medium.tar.bz2" "tokens.txt"
+if errorlevel 1 goto :falhou
+call :instalar "vits-piper-pt_BR-jeff-medium" "%BASE_TTS%/vits-piper-pt_BR-jeff-medium.tar.bz2" "tokens.txt"
+if errorlevel 1 goto :falhou
+call :instalar "vits-piper-pt_BR-miro-high" "%BASE_TTS%/vits-piper-pt_BR-miro-high.tar.bz2" "tokens.txt"
+if errorlevel 1 goto :falhou
+call :instalar "vits-piper-pt_BR-dii-high" "%BASE_TTS%/vits-piper-pt_BR-dii-high.tar.bz2" "tokens.txt"
 if errorlevel 1 goto :falhou
 
 echo.

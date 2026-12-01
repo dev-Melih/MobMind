@@ -78,6 +78,13 @@ public class MobMindConfig {
 	public double ttsSpeed = 1.15;
 	/** Fork pt-BR: com modelos de uma voz só (Piper), varia um pouco a velocidade por mob */
 	public boolean ttsVaryPerMob = true;
+	/**
+	 * Fork pt-BR: com o jogo em português, usa TODAS as vozes Piper pt_BR instaladas em MobMind-voz
+	 * (uma por mob, sorteada e fixa). Vozes listadas em ttsSkipVoices (separadas por vírgula, ex.: "edresson")
+	 * ficam de fora.
+	 */
+	public boolean ttsMultiVoicePt = true;
+	public String ttsSkipVoices = "edresson";
 	/** 本地引擎推理线程数 */
 	public int voiceThreads = 2;
 	/** 偏好的麦克风名称（空 = 系统默认） */

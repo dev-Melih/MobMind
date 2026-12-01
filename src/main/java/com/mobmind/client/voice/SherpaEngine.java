@@ -102,7 +102,7 @@ public final class SherpaEngine {
 		cmd.add(exe.toString());
 
 		if ("kokoro".equals(type)) {
-			addIf(cmd, "--kokoro-model=", LocalVoice.ttsFile(cfg, "model.onnx"));
+			addIf(cmd, "--kokoro-model=", LocalVoice.kokoroModel(java.nio.file.Path.of(cfg.ttsModelDir)));
 			addIf(cmd, "--kokoro-voices=", LocalVoice.ttsFile(cfg, "voices.bin"));
 			addIf(cmd, "--kokoro-tokens=", LocalVoice.ttsFile(cfg, "tokens.txt"));
 			addIfDir(cmd, "--kokoro-data-dir=", LocalVoice.ttsDir(cfg, "espeak-ng-data"));

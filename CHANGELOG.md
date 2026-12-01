@@ -1,5 +1,20 @@
 # MobMind Changelog
 
+## [fork pt-BR] Itens em português na fala e uma voz para cada mob
+
+### Adicionado
+- **5 vozes Piper pt-BR**: faber, cadu, jeff, miro (masculinas) e dii (feminina). Com o jogo em português,
+  cada mob usa uma delas (fixa por mob) e uma velocidade de fala própria. O instalador baixa todas
+  (~60 MB cada). Desligar: `ttsMultiVoicePt: false`; tirar uma voz: `ttsSkipVoices`.
+  Medido no PC alvo: 0,6–1 s por frase (o Piper atual leva 0,6 s).
+- Suporte ao Kokoro em português (`setLang("pt-br")`, vozes pf_dora/pm_alex/pm_santa) para PCs mais fortes.
+  Não é o padrão: no PC alvo levou ~5,3 s por frase (versão int8: ~10,6 s), contra 0,6 s do Piper.
+
+### Corrigido
+- Nomes de item em inglês na fala ("um emerald"): o pedido mostra os itens em português (tradução do
+  próprio jogo) e uma rede de segurança troca o que escapar ("dois breads" → "dois pães",
+  "um emerald" → "uma esmeralda"). O inglês fica só entre colchetes, para o campo de desconto.
+
 ## [fork pt-BR] Fala pode ser mais longa quando precisa
 
 ### Mudado

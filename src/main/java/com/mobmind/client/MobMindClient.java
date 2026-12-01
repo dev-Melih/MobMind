@@ -139,7 +139,10 @@ public class MobMindClient implements ClientModInitializer {
 		String speechText = LocalVoice.cleanSpeechText(payload.text());
 		if (speechText.isEmpty()) return;
 		boolean english = isEnglishUi();
-		int voiceId = LocalVoice.voiceIdForLocale(payload.voiceId(), cfg, english);
+		// Fork pt-BR: várias vozes Piper → a voz depende do mob (nome fixo por mob), não do número sorteado
+		final int voiceId = !LocalVoice.ptPiperVoices(cfg).isEmpty() && payload.mobName() != null
+				? payload.mobName().hashCode()
+				: LocalVoice.voiceIdForLocale(payload.voiceId(), cfg, english);
 		float speed = LocalVoice.speedFor(cfg, payload.mobName());
 		MobMindMod.LOGGER.info("[MobMind] TTS preparation: {} voice={} english={} speed={}", speechText, voiceId, english, speed);
 		if (LocalVoice.isTtsReady(cfg) && SherpaLocal.isTtsAvailable(cfg)) {

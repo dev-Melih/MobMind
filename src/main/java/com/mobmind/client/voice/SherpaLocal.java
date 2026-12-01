@@ -159,6 +159,21 @@ public final class SherpaLocal {
 
 	/** Fork pt-BR: síntese com velocidade escolhida (variação por mob em modelos de uma voz) */
 	public static GeneratedAudio synth(MobMindConfig cfg, int voiceId, String text, float speed) {
+		// Fork pt-BR: várias vozes Piper pt_BR → cada mob usa uma (escolhida pelo voiceId, fixa)
+		java.util.List<Path> voices = LocalVoice.ptPiperVoices(cfg);
+		if (voices.size() > 1) {
+			Path dir = voices.get(Math.floorMod(voiceId, voices.size()));
+			OfflineTts multi = piperVoice(cfg, dir);
+			if (multi != null) {
+				synchronized (multi) {
+					try {
+						return multi.generate(text, 0, speed);
+					} catch (Throwable t) {
+						MobMindMod.LOGGER.warn("[MobMind] JNI synthesis failed ({}): {}", dir.getFileName(), t.getMessage());
+					}
+				}
+			}
+		}
 		OfflineTts engine = tts(cfg);
 		if (engine == null) return null;
 		int count = Math.max(1, LocalVoice.voiceCount(cfg));
@@ -174,7 +189,7 @@ public final class SherpaLocal {
 	}
 
 	private static OfflineTts tts(MobMindConfig cfg) {
-		String key = cfg.ttsModelDir + "|" + cfg.voiceThreads;
+		String key = cfg.ttsModelDir + "|" + cfg.voiceThreads + "|" + LocalVoice.isPortugueseClient();
 		if (tts != null && key.equals(loadedTtsKey)) return tts;
 		if (ttsInitFailed && key.equals(loadedTtsKey)) return null;
 		synchronized (SherpaLocal.class) {
@@ -189,12 +204,16 @@ public final class SherpaLocal {
 						.setDebug(false);
 				if ("kokoro".equals(type)) {
 					OfflineTtsKokoroModelConfig.Builder kokoro = OfflineTtsKokoroModelConfig.builder()
-							.setModel(dir.resolve("model.onnx").toString())
+							.setModel(LocalVoice.kokoroModel(dir).toString())
 							.setVoices(dir.resolve("voices.bin").toString())
 							.setTokens(dir.resolve("tokens.txt").toString())
 							.setDataDir(dir.resolve("espeak-ng-data").toString());
 					String lexicons = LocalVoice.kokoroLexicons(cfg);
 					if (lexicons != null) kokoro.setLexicon(lexicons);
+					// Fork pt-BR: pronúncia em português do Brasil (espeak pt-br) para as vozes pf_/pm_
+					if (LocalVoice.isPortugueseClient()) kokoro.setLang("pt-br");
+					Path dict = dir.resolve("dict");
+					if (java.nio.file.Files.isDirectory(dict)) kokoro.setDictDir(dict.toString());
 					modelBuilder.setKokoro(kokoro.build());
 				} else {
 					Path onnx = LocalVoice.firstOnnx(dir);
@@ -225,6 +244,38 @@ public final class SherpaLocal {
 				ttsInitFailed = true;
 				loadedTtsKey = key;
 				MobMindMod.LOGGER.warn("[MobMind] JNI TTS initialization failed: {}", t.getMessage());
+				return null;
+			}
+		}
+	}
+
+	/** Fork pt-BR: vozes Piper extras, carregadas só quando um mob usa (cada uma ~60–110 MB de RAM). */
+	private static final java.util.Map<String, OfflineTts> PIPER_VOICES = new java.util.concurrent.ConcurrentHashMap<>();
+	private static final java.util.Set<String> PIPER_FAILED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+	private static OfflineTts piperVoice(MobMindConfig cfg, Path dir) {
+		String key = dir + "|" + cfg.voiceThreads;
+		OfflineTts t = PIPER_VOICES.get(key);
+		if (t != null || PIPER_FAILED.contains(key)) return t;
+		synchronized (PIPER_VOICES) {
+			t = PIPER_VOICES.get(key);
+			if (t != null) return t;
+			try {
+				Path onnx = LocalVoice.firstOnnx(dir);
+				OfflineTtsVitsModelConfig.Builder vits = OfflineTtsVitsModelConfig.builder()
+						.setModel(onnx.toString())
+						.setTokens(dir.resolve("tokens.txt").toString());
+				Path dataDir = dir.resolve("espeak-ng-data");
+				if (java.nio.file.Files.isDirectory(dataDir)) vits.setDataDir(dataDir.toString());
+				long t0 = System.currentTimeMillis();
+				t = new OfflineTts(OfflineTtsConfig.builder().setModel(OfflineTtsModelConfig.builder()
+						.setVits(vits.build()).setNumThreads(Math.max(1, cfg.voiceThreads)).setDebug(false).build()).build());
+				PIPER_VOICES.put(key, t);
+				MobMindMod.LOGGER.info("[MobMind] Voz {} carregada ({}ms)", dir.getFileName(), System.currentTimeMillis() - t0);
+				return t;
+			} catch (Throwable e) {
+				PIPER_FAILED.add(key);
+				MobMindMod.LOGGER.warn("[MobMind] Falha ao carregar a voz {}: {}", dir.getFileName(), e.getMessage());
 				return null;
 			}
 		}
