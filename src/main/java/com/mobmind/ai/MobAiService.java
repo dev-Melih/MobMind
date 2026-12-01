@@ -2283,7 +2283,7 @@ public final class MobAiService {
 			try {
 				long t0 = System.currentTimeMillis();
 				List<OpenAiClient.ChatMessage> messages = buildMessages(persona, mob, player, userText);
-				String raw = OpenAiClient.chat(cfg, messages);
+				String raw = OpenAiClient.chat(cfg, messages, isPortugueseUi(player.getUUID()));
 				long aiMs = System.currentTimeMillis() - t0;
 				MobMindMod.LOGGER.info("[MobMind] AI response {}ms, raw reply: {}", aiMs,
 					raw.length() > 500 ? raw.substring(0, 500) : raw);
@@ -2349,6 +2349,15 @@ public final class MobAiService {
 				boolean freshProposal = pp != null && System.currentTimeMillis() - pp.timeMs() < PROPOSAL_TTL_MS;
 				boolean tradeTalk = PtTrade.parse(said) != null
 						|| (freshProposal && PtTrade.askedGift(said) == null);
+				if (PtTrade.playerOffers(said) != null) {
+					// O jogador está oferecendo um presente: quem dá é ele, não o mob
+					GIFT_REQUESTS.remove(key);
+					if ("gift".equals(wanted)) {
+						MobMindMod.LOGGER.info("[MobMind] jogador oferece presente; ignorando action gift do mob");
+						wanted = "none";
+					}
+					tradeTalk = true; // pula as regras de presente abaixo
+				}
 				GiftRequest request = GIFT_REQUESTS.get(key);
 				if (!tradeTalk && request != null) {
 					// O jogador pediu algo de presente: se o mob aceitou (na fala ou com action gift), entrega o pedido
@@ -2818,7 +2827,8 @@ public final class MobAiService {
 			}
 		}
 		PtTrade.Proposal tradeProp = currentProposal(player, mob, userText);
-		PtTrade.Item giftReq = tradeProp == null ? noteGiftRequest(mob, player, userText) : null;
+		PtTrade.Item playerGift = tradeProp == null ? PtTrade.playerOffers(userText) : null;
+		PtTrade.Item giftReq = tradeProp == null && playerGift == null ? noteGiftRequest(mob, player, userText) : null;
 		String situation = PromptPt.situation(new PromptPt.Situation(
 				player.getGameProfile().name(), isFemaleSkin(player), friendship, player.isCreative(),
 				mob.getHealth(), mob.getMaxHealth(),
@@ -2828,6 +2838,11 @@ public final class MobAiService {
 				+ (tradeProp != null
 						? "- Proposta de troca do jogador: " + PtTrade.describe(tradeProp)
 								+ ". Se aceitar, diga \"fechado\"; se não, diga \"não\" ou faça outra oferta.\n"
+						: "")
+				+ (playerGift != null
+						? "- O jogador quer TE DAR de presente: " + playerGift.count() + " "
+								+ playerGift.id().replace("minecraft:", "").replace('_', ' ')
+								+ ". Ele vai jogar o item perto de você. Agradeça do seu jeito; não dê nada em troca.\n"
 						: "")
 				+ (giftReq != null
 						? "- O jogador te pede de presente (sem troca): " + giftReq.count() + " "

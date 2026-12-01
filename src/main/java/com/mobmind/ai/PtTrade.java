@@ -198,7 +198,7 @@ public final class PtTrade {
 	// ---------- frase → proposta ----------
 
 	/** "te dou X e você me dá (em troca) Y": esquerda = jogador dá, direita = jogador recebe */
-	private static final Pattern SPLIT_GIVE_GET = Pattern.compile("\\s(?:e\\s)?(?:voce|vc|tu)\\sme\\s(?:da|de|dar|daria|manda|passa|devolve)\\s(?:em troca\\s(?:de\\s|do\\s|da\\s|dos\\s|das\\s)?)?");
+	private static final Pattern SPLIT_GIVE_GET = Pattern.compile("\\s(?:(?:e|se)\\s(?:voce\\s|vc\\s|tu\\s)?|(?:voce|vc|tu)\\s)me\\s(?:da|de|der|dar|daria|manda|mandar|passa|passar|devolve)\\s(?:em troca\\s(?:de\\s|do\\s|da\\s|dos\\s|das\\s)?)?");
 	private static final Pattern SPLIT = Pattern.compile("\\s(?:por|pelo|pela|pelos|pelas|em troca de|em troca do|em troca da|em troca dos|em troca das|em troca)\\s");
 	private static final Pattern PLAYER_OWN = Pattern.compile("\\b(meu|meus|minha|minhas)\\b");
 	private static final Pattern MOB_OWN = Pattern.compile("\\b(seu|seus|sua|suas|teu|teus|tua|tuas)\\b");
@@ -220,7 +220,8 @@ public final class PtTrade {
 		for (int i = sentences.length - 1; i >= 0 && t == null; i--) {
 			String cand = " " + norm(sentences[i]) + " ";
 			Matcher gm = SPLIT_GIVE_GET.matcher(cand);
-			if (gm.find()) {
+			// "você me dá 10 pães por..." no começo da frase não é "te dou X e você me dá Y": sem item à esquerda, ignora
+			if (gm.find() && !findItems(cand.substring(0, gm.start())).isEmpty()) {
 				t = cand;
 				m = gm;
 				giveGet = true;
@@ -379,6 +380,27 @@ public final class PtTrade {
 			"\\b(me da|me de|me dar|me daria|me dava|me arruma|me arranja|me empresta|me passa|me manda|me ve|me presenteia|"
 					+ "pode me dar|tem como me dar|consegue me dar|quero|queria|preciso de|precisava de|preciso|precisava)\\b");
 
+	/** Jogador oferecendo algo de graça ao mob: "quero te dar", "te dou", "toma", "trouxe pra você". */
+	private static final Pattern PLAYER_GIVES = Pattern.compile(
+			"\\b(te dou|te dar|te dei|vou te dar|quero te dar|queria te dar|posso te dar|te trouxe|trouxe pra voce|"
+					+ "trouxe para voce|toma|tome|pode ficar|fica com|fique com|e pra voce|pra te agradecer|de presente pra voce|te presentear|te oferecer)\\b");
+
+	/**
+	 * Item que o jogador quer DAR ao mob de presente (sem pedir nada em troca), ou null.
+	 * Ex.: "quero te dar umas esmeraldas" → emerald. Trocas ("X por Y") não contam.
+	 */
+	public static Item playerOffers(String text) {
+		if (text == null || text.isBlank() || parse(text) != null) return null;
+		for (String sentence : text.split("[.!?;\n]+")) {
+			String n = " " + norm(sentence) + " ";
+			Matcher m = PLAYER_GIVES.matcher(n);
+			if (!m.find()) continue;
+			List<Item> items = findItems(n);
+			if (!items.isEmpty()) return items.get(0);
+		}
+		return null;
+	}
+
 	/**
 	 * Item que o jogador está pedindo de presente (sem dar nada em troca), ou null.
 	 * Se a frase é uma troca ("X por Y"), não é pedido de presente: quem cuida é parse().
@@ -388,6 +410,7 @@ public final class PtTrade {
 		String[] sentences = text.split("[.!?;\n]+");
 		for (int i = sentences.length - 1; i >= 0; i--) {
 			String n = " " + norm(sentences[i]) + " ";
+			if (PLAYER_GIVES.matcher(n).find()) continue; // "quero te dar" é oferta, não pedido
 			Matcher m = REQUEST.matcher(n);
 			if (!m.find()) continue;
 			List<Item> items = findItems(n.substring(m.start()));

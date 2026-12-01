@@ -1,5 +1,22 @@
 # MobMind Changelog
 
+## [fork pt-BR] Diálogo mais geral: exemplos, quem dá o quê, prompt mais enxuto
+
+### Mudado
+- **Exemplos no prompt** (oferecer presente, pedir presente, recusar, trocar, ofensa, seguir) e uma
+  regra de perspectiva ("te dou X" = o jogador dá; "me dá X" = o jogador pede). Ensina o modelo
+  pequeno em situações gerais, não só nos casos que o mod reconhece.
+- **Regras antes da personalidade**: são iguais para todos os mobs, então ao trocar de mob o Ollama
+  reaproveita essa parte do cache e só lê a personalidade nova.
+- **Sem o campo "barter" no pt**: a troca já é lida da fala do jogador; o modelo deixa de inventar trocas
+  e gera ~10 tokens a menos por resposta (~1,5 s no processador).
+
+### Corrigido
+- "Quero te dar umas esmeraldas" era lido como PEDIDO de esmeraldas e o mob tentava dar uma.
+  Agora o mod reconhece que o jogador está oferecendo, avisa a IA e impede o mob de "devolver" presente.
+- "Te dou X se você me der Y" passa a ser lido como troca.
+- "Você me dá 10 pães por uma esmeralda?" (no começo da frase) voltou a ser lido como troca.
+
 ## [fork pt-BR] Pedir presente funciona
 
 ### Corrigido

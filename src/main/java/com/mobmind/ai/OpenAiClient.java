@@ -33,12 +33,20 @@ public final class OpenAiClient {
 
 	/** Chat completion, returns assistant text */
 	public static String chat(MobMindConfig cfg, List<ChatMessage> messages) throws IOException, InterruptedException {
+		return chat(cfg, messages, false);
+	}
+
+	/**
+	 * @param compactPt fork pt-BR: formato de resposta sem "barter" (a troca é lida da fala do jogador),
+	 *                  o que poupa ~10 tokens gerados por resposta e evita trocas inventadas pelo modelo
+	 */
+	public static String chat(MobMindConfig cfg, List<ChatMessage> messages, boolean compactPt) throws IOException, InterruptedException {
 		// 本地 Ollama 端点：使用原生 /api/chat，而非 OpenAI 兼容端点 /v1/chat/completions。
 		// 原因：Ollama 0.32.x 的 OpenAI 兼容端点不识别 think:false 参数，导致思考模型(qwen3.5等)
 		// 继续在 reasoning 字段思考耗尽 max_tokens，content 为空（"空白未响应"主因）。
 		// 原生 /api/chat 端点完整支持 think、keep_alive、options 参数。
 		if (cfg.isLocalEndpoint()) {
-			return chatOllamaNative(cfg, messages);
+			return chatOllamaNative(cfg, messages, compactPt);
 		}
 		return chatOpenAi(cfg, messages);
 	}
@@ -47,7 +55,7 @@ public final class OpenAiClient {
 	 * Ollama 原生 /api/chat 端点：真正支持 think:false、keep_alive、options 等参数。
 	 * 响应格式：{"message":{"role":"assistant","content":"..."},"done":true,"done_reason":"stop"}
 	 */
-	private static String chatOllamaNative(MobMindConfig cfg, List<ChatMessage> messages) throws IOException, InterruptedException {
+	private static String chatOllamaNative(MobMindConfig cfg, List<ChatMessage> messages, boolean compactPt) throws IOException, InterruptedException {
 		JsonObject body = new JsonObject();
 		body.addProperty("model", cfg.chatModel);
 		body.addProperty("stream", false);
@@ -57,7 +65,7 @@ public final class OpenAiClient {
 		if (cfg.ollamaJsonMode) {
 			// Formato obrigatório (structured output): say/mood/action/friendship sempre presentes,
 			// say nunca vazio. Antes, com "json" simples, o modelo às vezes devolvia só "{}".
-			body.add("format", replySchema());
+			body.add("format", replySchema(compactPt));
 		}
 		// 模型加载后在内存中保持30分钟，避免 Ollama 默认5分钟空闲后卸载导致下次请求冷启动（"时好时坏"主因）
 		body.addProperty("keep_alive", cfg.ollamaKeepAlive == null || cfg.ollamaKeepAlive.isBlank() ? "30m" : cfg.ollamaKeepAlive);
@@ -159,7 +167,7 @@ public final class OpenAiClient {
 	}
 
 	/** Esquema JSON da resposta do mob (Ollama "structured outputs"). bargain/barter são opcionais. */
-	private static JsonObject replySchema() {
+	private static JsonObject replySchema(boolean compactPt) {
 		JsonObject str = new JsonObject();
 		str.addProperty("type", "string");
 		JsonObject say = new JsonObject();
@@ -184,7 +192,7 @@ public final class OpenAiClient {
 		props.add("action", action);
 		props.add("friendship", friendship);
 		props.add("bargain", anyObj);
-		props.add("barter", anyObj);
+		if (!compactPt) props.add("barter", anyObj);
 
 		JsonObject schema = new JsonObject();
 		schema.addProperty("type", "object");
@@ -192,6 +200,7 @@ public final class OpenAiClient {
 		JsonArray required = new JsonArray();
 		for (String r : new String[]{"say", "mood", "action", "friendship"}) required.add(r);
 		schema.add("required", required);
+		if (compactPt) schema.addProperty("additionalProperties", false);
 		return schema;
 	}
 

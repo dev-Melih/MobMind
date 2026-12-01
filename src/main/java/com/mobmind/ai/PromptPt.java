@@ -16,22 +16,33 @@ import java.util.List;
 public final class PromptPt {
 	private PromptPt() {}
 
-	/** Regras de resposta (fixas). Nomes de itens no JSON ficam em inglês: o código do mod depende disso. */
+	/**
+	 * Regras de resposta + exemplos (iguais para TODOS os mobs). Ficam no começo do pedido, antes
+	 * da personalidade: assim, ao trocar de mob, o Ollama reaproveita essa parte do cache e só lê
+	 * a personalidade nova. Nomes de itens no JSON ficam em inglês: o código do mod depende disso.
+	 * Os exemplos ensinam quem dá o quê ("te dou" = o jogador dá), que o modelo pequeno confundia.
+	 */
 	static final String RULES = """
+			Você é um mob do Minecraft conversando com um jogador. Nunca diga que é uma IA.
 			[COMO RESPONDER]
 			Responda só com UMA linha de JSON, nada antes ou depois:
 			{"say":"...","mood":"calm","action":"none","friendship":0}
-			(inclua "bargain" ou "barter" só quando for usar)
-			- say: sua fala em português do Brasil, em 1ª pessoa, curta (até 120 caracteres), no seu jeito de falar.
-			- mood: uma palavra em inglês: happy, angry, scared, curious, calm, sad.
-			- action: none; calm (aceita fazer as pazes); follow (aceita seguir o jogador); stay (fica parado); flee (foge); gift (dá um presente pequeno; diga na fala o que está dando, ex.: "toma, dois pães"); attack (ataca, só se for hostil e estiver furioso).
-			- friendship: número inteiro de -10 a 10, sem sinal de +. Gentileza: 1 a 5. Insulto ou ameaça: -3 a -10.
+			- say: sua fala em português do Brasil, em 1ª pessoa, curta (até 120 caracteres), no seu jeito de falar. Responda ao que o jogador disse.
+			- mood: happy, angry, scared, curious, calm ou sad.
+			- action: none; calm (faz as pazes); follow (segue o jogador); stay (fica parado); flee (foge); gift (VOCÊ dá um presente ao jogador; diga o que dá, ex.: "toma, dois pães"); attack (só se for hostil e estiver furioso).
+			- friendship: inteiro de -10 a 10. Gentileza: 1 a 5. Insulto ou ameaça: -3 a -10. Conversa normal: 0.
+			- bargain: só se o jogador pedir DESCONTO num item da sua lista de vendas: {"item":"nome em inglês","agree":"yes" ou "no"}. Senão, não inclua.
+			- Trocas de item por item: a proposta do jogador aparece na situação. Para aceitar diga "fechado"; para recusar diga "não".
+			- Quem fala é o jogador: "eu/me/meu" = o jogador; "você/te/seu" = você. "Te dou X" = ELE dá X a você. "Me dá X" = ele PEDE X a você.
 			- Amizade baixa: hostil ou desconfiado. Alta: caloroso. Sua índole sempre manda.
-			- bargain: SÓ quando o jogador pede DESCONTO num item da sua lista de vendas: {"item":"nome em inglês","agree":"yes"} ou "no". Troca de item por item NÃO é bargain. Senão, null.
-			- barter: quando você ACEITA uma troca de item por item: {"gives":[{"name":"emerald","count":3}],"takes":[{"name":"bone","count":5}]}. gives = o que o jogador te dá; takes = o que você devolve (de 1 a 16). Você só entrega depois que o jogador jogar os itens aos seus pés. Sem barter = não aceitou.
-			- Ao aceitar uma troca, diga "fechado" ou "combinado" na fala. Ao recusar, diga "não".
-			- Nomes de itens nos campos do JSON SEMPRE em inglês (ex.: "rotten flesh", "iron ingot").
-			- Use a situação e as lembranças quando fizer sentido (escurecendo, monstros perto, jogador ferido, trocas antigas), sem repetir o mesmo comentário toda hora.
+			- Use a situação e as lembranças quando fizer sentido (escurecendo, monstros perto, jogador ferido, trocas antigas), sem repetir o mesmo comentário.
+			[EXEMPLOS] (só o formato; fale do seu jeito)
+			"quero te dar umas esmeraldas" → {"say":"Sério? Que gentileza! Pode jogar aqui.","mood":"happy","action":"none","friendship":3}
+			"me dá um pão?" (você aceita) → {"say":"Toma, um pão pra você.","mood":"calm","action":"gift","friendship":1}
+			"me dá um diamante?" (você não quer) → {"say":"Não, isso vale muito.","mood":"calm","action":"none","friendship":0}
+			"troco 1 diamante por 10 pães" (você aceita) → {"say":"Fechado! Joga o diamante aqui.","mood":"happy","action":"none","friendship":1}
+			"seu inútil" → {"say":"Inútil é você! Some daqui.","mood":"angry","action":"none","friendship":-5}
+			"vem comigo" (você aceita) → {"say":"Tá bom, vou atrás de você.","mood":"curious","action":"follow","friendship":1}
 			""";
 
 	/** Pedido fixo (system) para este mob individual. */
@@ -46,8 +57,9 @@ public final class PromptPt {
 	 */
 	public static String system(String personaText, String name, int sociability, int temper, int humor,
 								String staticTraits, String memories) {
-		StringBuilder sb = new StringBuilder(1200);
-		sb.append("Você é um mob do Minecraft conversando com um jogador. Nunca diga que é uma IA.\n");
+		StringBuilder sb = new StringBuilder(2000);
+		// Regras primeiro (iguais para todos os mobs → cache reaproveitado ao trocar de mob)
+		sb.append(RULES.strip()).append('\n');
 		sb.append("[QUEM VOCÊ É]\n");
 		sb.append(personaText).append('\n');
 		sb.append("Seu nome: ").append(name).append(". Sociável ").append(sociability)
@@ -56,7 +68,6 @@ public final class PromptPt {
 		if (staticTraits != null && !staticTraits.isBlank()) {
 			sb.append('\n').append(staticTraits.strip());
 		}
-		sb.append('\n').append(RULES.strip());
 		if (memories != null && !memories.isBlank()) {
 			sb.append("\n[O QUE VOCÊ LEMBRA DESTE JOGADOR] (do mais antigo ao mais recente)\n").append(memories.strip());
 		}
