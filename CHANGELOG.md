@@ -1,5 +1,25 @@
 # MobMind Changelog
 
+## [fork pt-BR] Etapa 3: regras para a IA mais curtas e limpeza do código antigo
+
+### Mudado
+- **Regras reescritas** (≈20% menores, mais rápidas de ler): campos, regras e exemplos separados;
+  exemplos com itens que raramente aparecem (carvão, lã, maçã) e o aviso "nunca copie estas falas",
+  porque o modelo copiava exemplos ("Joga os dois pães que a batata é sua").
+- **Amizade**: o formato da resposta só aceita de -10 a 10 e a regra diz que é a MUDANÇA, não o
+  total (o modelo escrevia 45, 80, 88).
+- **Lista do que o mob pode dar, com preços**: "Pão [bread] (vende 6 por 1 Esmeralda)" e
+  "Você compra: 20 Trigo [wheat] por 1 Esmeralda" — referência de valor para presentes e trocas.
+  Antes a lista de vendas só aparecia se a fala tivesse palavras de comércio.
+- **Pechincha** (`bargain`) compara pelo item, não pelo nome: com o jogo em português o nome da
+  oferta é "Pão" e a IA manda "bread", então o desconto nunca era aplicado.
+
+### Removido
+- Código de palavras-chave que adivinhava trocas e presentes pela fala (propostas "X por Y",
+  pedido de presente, oferta do jogador, "fechado"/"não", contraproposta): substituído pelo campo
+  `deal` + TradeService. Ficam em `PtTrade` só os nomes de itens, quantidades, nome do jogador,
+  promessas e pedido de desconto.
+
 ## [fork pt-BR] Etapa 2: trocas e presentes conferidos pelo mod, com livro de entregas
 
 ### Mudado

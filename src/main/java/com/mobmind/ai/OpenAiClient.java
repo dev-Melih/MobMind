@@ -195,6 +195,11 @@ public final class OpenAiClient {
 		action.add("enum", actions);
 		JsonObject friendship = new JsonObject();
 		friendship.addProperty("type", "integer");
+		if (compactPt) {
+			// Fork pt-BR: é a MUDANÇA da amizade; sem limite o modelo escrevia o total (45, 80, 88)
+			friendship.addProperty("minimum", -10);
+			friendship.addProperty("maximum", 10);
+		}
 		JsonObject anyObj = new JsonObject();
 		JsonArray types = new JsonArray();
 		types.add("object");

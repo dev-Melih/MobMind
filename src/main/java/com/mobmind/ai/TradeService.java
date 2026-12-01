@@ -189,7 +189,7 @@ public final class TradeService {
 	 * Nome de item que a IA escreveu → item do jogo. Aceita o id em inglês ("bread", "iron_ingot",
 	 * "iron ingot", "minecraft:bread") ou o nome em português.
 	 */
-	static Item resolve(String name) {
+	public static Item resolve(String name) {
 		if (name == null) return null;
 		String n = name.strip().toLowerCase(Locale.ROOT);
 		if (n.isEmpty() || n.equals("none") || n.equals("nada") || n.equals("null")) return null;

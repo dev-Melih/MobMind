@@ -11,25 +11,17 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Fork pt-BR: entende propostas de troca escritas/faladas em português.
+ * Fork pt-BR: itens e quantidades escritos/falados em português ("dois pães", "2 packs de trigo",
+ * "barra de ferro"), e fatos que o jogador conta (nome, promessas, pedido de desconto).
  *
- * Modelos pequenos (1B–3B) confundem os campos "bargain" e "barter" do JSON. Em vez de depender
- * deles para os itens, o código lê a frase do jogador ("troco um diamante meu por 15 ferros seus"),
- * e a IA só decide se aceita. Classe sem dependências do Minecraft (testável isoladamente):
- * devolve IDs de registro ("minecraft:diamond").
+ * Quem decide trocas e presentes é a IA (campo "deal", ver TradeService); esta classe só lê
+ * nomes de itens para conferir a fala e entender o jogador. Sem dependências do Minecraft
+ * (testável isoladamente): devolve IDs de registro ("minecraft:diamond").
  */
 public final class PtTrade {
 	private PtTrade() {}
 
 	public record Item(String id, int count) {}
-
-	/** gives = o que o jogador entrega; takes = o que o mob devolve */
-	public record Proposal(List<Item> gives, List<Item> takes) {
-		/** Inverte quem dá e quem recebe (frase ambígua: "30 pães por um diamante") */
-		public Proposal swapped() {
-			return new Proposal(takes, gives);
-		}
-	}
 
 	// ---------- nomes de itens em português → ID ----------
 
@@ -195,125 +187,8 @@ public final class PtTrade {
 	/** Palavras que podem ficar entre o número e o item ("15 barras de ferro", "um pack de pão") */
 	private static final Pattern FILLER = Pattern.compile("^(de|do|da|dos|das|e|meu|meus|minha|minhas|seu|seus|sua|suas|teu|teus|tua|tuas)$");
 
-	// ---------- frase → proposta ----------
-
-	/** "te dou X e você me dá (em troca) Y": esquerda = jogador dá, direita = jogador recebe */
-	private static final Pattern SPLIT_GIVE_GET = Pattern.compile("\\s(?:(?:e|se)\\s(?:voce\\s|vc\\s|tu\\s)?|(?:voce|vc|tu)\\s)me\\s(?:da|de|der|dar|daria|manda|mandar|passa|passar|devolve)\\s(?:em troca\\s(?:de\\s|do\\s|da\\s|dos\\s|das\\s)?)?");
-	private static final Pattern SPLIT = Pattern.compile("\\s(?:por|pelo|pela|pelos|pelas|em troca de|em troca do|em troca da|em troca dos|em troca das|em troca)\\s");
-	private static final Pattern PLAYER_OWN = Pattern.compile("\\b(meu|meus|minha|minhas)\\b");
-	private static final Pattern MOB_OWN = Pattern.compile("\\b(seu|seus|sua|suas|teu|teus|tua|tuas)\\b");
-	/** Na parte da esquerda, indica que é o jogador quem RECEBE ("me dá 15 ferros por um diamante") */
-	/** Na parte da esquerda, indica que é o jogador quem DÁ ("quero te dar um diamante", "te dou") */
-	private static final Pattern GIVES = Pattern.compile("\\b(te dou|te dar|te dei|dou|dar|darei|daria|ofereco|te passo|troco|trocar|trocaria|tenho)\\b");
-	private static final Pattern WANTS = Pattern.compile("\\b(me da|me de|me dar|me dá|me vende|me venda|me vender|quero|queria|preciso|compro|comprar|consigo)\\b");
-
-	/**
-	 * Lê uma proposta de troca. Retorna null se a frase não tiver "X por Y" com itens reconhecidos dos dois lados.
-	 */
-	public static Proposal parse(String text) {
-		if (text == null || text.isBlank()) return null;
-		// Só a frase que contém a proposta (ignora "to tentando trocar esses diamantes." antes dela)
-		String t = null;
-		Matcher m = null;
-		boolean giveGet = false;
-		String[] sentences = text.split("[.!?;\n]+");
-		for (int i = sentences.length - 1; i >= 0 && t == null; i--) {
-			String cand = " " + norm(sentences[i]) + " ";
-			Matcher gm = SPLIT_GIVE_GET.matcher(cand);
-			// "você me dá 10 pães por..." no começo da frase não é "te dou X e você me dá Y": sem item à esquerda, ignora
-			if (gm.find() && !findItems(cand.substring(0, gm.start())).isEmpty()) {
-				t = cand;
-				m = gm;
-				giveGet = true;
-				break;
-			}
-			Matcher cm = SPLIT.matcher(cand);
-			if (cm.find()) {
-				t = cand;
-				m = cm;
-			}
-		}
-		if (t == null) return null;
-		String left = t.substring(0, m.start());
-		String right = t.substring(m.end());
-		List<Item> leftItems = findItems(left);
-		List<Item> rightItems = findItems(right);
-		if (leftItems.isEmpty() || rightItems.isEmpty()) return null;
-
-		boolean leftIsPlayerGives = true;
-		if (!giveGet) {
-			boolean leftMine = PLAYER_OWN.matcher(left).find();
-			boolean leftYours = MOB_OWN.matcher(left).find();
-			boolean rightMine = PLAYER_OWN.matcher(right).find();
-			boolean rightYours = MOB_OWN.matcher(right).find();
-			if (leftYours && !leftMine) leftIsPlayerGives = false;
-			else if (rightMine && !rightYours) leftIsPlayerGives = false;
-			else if (!leftMine && !GIVES.matcher(left).find() && WANTS.matcher(left).find()) leftIsPlayerGives = false;
-		}
-
-		Proposal prop = leftIsPlayerGives ? new Proposal(leftItems, rightItems) : new Proposal(rightItems, leftItems);
-		// Sanidade: o mesmo item dos dois lados é quase sempre transcrição errada ("diamante por ... diamante")
-		for (Item g : prop.gives()) {
-			for (Item k : prop.takes()) {
-				if (g.id().equals(k.id())) return null;
-			}
-		}
-		if (prop.gives().size() > 4 || prop.takes().size() > 4) return null;
-		return prop;
-	}
-
-	// ---------- fala do mob → presente ----------
-
-	/** O mob entregando algo agora: "toma", "aqui está", "pode ficar", "um presente pra você". */
-	private static final Pattern OFFER = Pattern.compile(
-			"\\b(toma|tome|toma ai|aqui esta|aqui estao|aqui tem|aqui vai|pode ficar|fica com|fique com|te dou|te dei|vou te dar|"
-					+ "te trouxe|de presente|um presente|presentinho|leva isso|leva esse|leva essa|pega isso|pega esse|pega essa|pegue)\\b");
-	/** Condição ou recusa na mesma frase: não é entrega ("te dou se você...", "não vou te dar"). */
-	private static final Pattern NOT_NOW = Pattern.compile("\\b(se|nao|nunca|jamais|quando|depois|talvez|primeiro)\\b");
-
-	/**
-	 * Item que o mob diz estar entregando na própria fala, ou null.
-	 * Ex.: "Toma, dois pães quentinhos pra você!" → 2 bread. "Pode ficar com essa maçã" → 1 apple.
-	 * Frases condicionais ou negativas não contam.
-	 */
-	public static Item offeredItem(String say) {
-		if (say == null || say.isBlank()) return null;
-		for (String sentence : say.split("[.!?;\n]+")) {
-			String n = " " + norm(sentence) + " ";
-			if (!OFFER.matcher(n).find() || NOT_NOW.matcher(n).find()) continue;
-			List<Item> items = findItems(sentence);
-			if (!items.isEmpty()) return items.get(0);
-		}
-		return null;
-	}
-
-	/** O mob disse que está dando algo, mesmo sem dizer o quê ("toma, um presente pra você")? */
-	public static boolean offersSomething(String say) {
-		if (say == null || say.isBlank()) return false;
-		for (String sentence : say.split("[.!?;\n]+")) {
-			String n = " " + norm(sentence) + " ";
-			if (OFFER.matcher(n).find() && !NOT_NOW.matcher(n).find()) return true;
-		}
-		return false;
-	}
-
-	/** Texto curto da proposta para a IA: "ele te dá 1 diamond; você daria 30 bread" */
-	public static String describe(Proposal p) {
-		return "ele te dá " + list(p.gives()) + "; você daria " + list(p.takes());
-	}
-
-	private static String list(List<Item> items) {
-		StringBuilder sb = new StringBuilder();
-		for (int i = 0; i < items.size(); i++) {
-			if (i > 0) sb.append(" + ");
-			Item it = items.get(i);
-			sb.append(it.count()).append(' ').append(it.id().replace("minecraft:", "").replace('_', ' '));
-		}
-		return sb.toString();
-	}
-
 	/** Itens de um trecho, cada um com a quantidade escrita logo antes (padrão 1). */
-	static List<Item> findItems(String part) {
+	public static List<Item> findItems(String part) {
 		String p = " " + undiminish(norm(part)) + " ";
 		List<String> keys = new ArrayList<>(ALIASES.keySet());
 		keys.sort(Comparator.comparingInt(String::length).reversed()); // "maca dourada" antes de "maca"
@@ -373,52 +248,6 @@ public final class PtTrade {
 		return t;
 	}
 
-	// ---------- pedido de presente do jogador ----------
-
-	/** Jogador pedindo algo de graça: "me dá 5 pães", "pode me dar um pão?", "queria uma maçã". */
-	private static final Pattern REQUEST = Pattern.compile(
-			"\\b(me da|me de|me dar|me daria|me dava|me arruma|me arranja|me empresta|me passa|me manda|me ve|me presenteia|"
-					+ "pode me dar|tem como me dar|consegue me dar|quero|queria|preciso de|precisava de|preciso|precisava)\\b");
-
-	/** Jogador oferecendo algo de graça ao mob: "quero te dar", "te dou", "toma", "trouxe pra você". */
-	private static final Pattern PLAYER_GIVES = Pattern.compile(
-			"\\b(te dou|te dar|te dei|vou te dar|quero te dar|queria te dar|posso te dar|te trouxe|trouxe pra voce|"
-					+ "trouxe para voce|toma|tome|pode ficar|fica com|fique com|e pra voce|pra te agradecer|de presente pra voce|te presentear|te oferecer)\\b");
-
-	/**
-	 * Item que o jogador quer DAR ao mob de presente (sem pedir nada em troca), ou null.
-	 * Ex.: "quero te dar umas esmeraldas" → emerald. Trocas ("X por Y") não contam.
-	 */
-	public static Item playerOffers(String text) {
-		if (text == null || text.isBlank() || parse(text) != null) return null;
-		for (String sentence : text.split("[.!?;\n]+")) {
-			String n = " " + norm(sentence) + " ";
-			Matcher m = PLAYER_GIVES.matcher(n);
-			if (!m.find()) continue;
-			List<Item> items = findItems(n);
-			if (!items.isEmpty()) return items.get(0);
-		}
-		return null;
-	}
-
-	/**
-	 * Item que o jogador está pedindo de presente (sem dar nada em troca), ou null.
-	 * Se a frase é uma troca ("X por Y"), não é pedido de presente: quem cuida é parse().
-	 */
-	public static Item askedGift(String text) {
-		if (text == null || text.isBlank() || parse(text) != null) return null;
-		String[] sentences = text.split("[.!?;\n]+");
-		for (int i = sentences.length - 1; i >= 0; i--) {
-			String n = " " + norm(sentences[i]) + " ";
-			if (PLAYER_GIVES.matcher(n).find()) continue; // "quero te dar" é oferta, não pedido
-			Matcher m = REQUEST.matcher(n);
-			if (!m.find()) continue;
-			List<Item> items = findItems(n.substring(m.start()));
-			if (!items.isEmpty()) return items.get(0);
-		}
-		return null;
-	}
-
 	// ---------- fatos que o jogador conta: nome e promessas ----------
 
 	private static final Pattern NAME = Pattern.compile(
@@ -436,14 +265,18 @@ public final class PtTrade {
 		return Character.toUpperCase(n.charAt(0)) + n.substring(1);
 	}
 
+	/** "X por Y": a frase é uma proposta de troca */
+	private static final Pattern TRADE = Pattern.compile("\\s(?:por|pelo|pela|pelos|pelas|em troca)\\s");
+
 	private static final Pattern PROMISE = Pattern.compile(
 			"\\b(vou te trazer|vou te dar|te trago|eu trago|vou trazer|prometo|depois te dou|amanha te dou|vou arrumar|vou conseguir)\\b");
 
 	/** Item que o jogador promete trazer/dar depois ("vou te trazer 10 trigos"), ou null. */
 	public static Item promisedItem(String text) {
-		if (text == null || text.isBlank() || parse(text) != null) return null;
+		if (text == null || text.isBlank()) return null;
 		for (String sentence : text.split("[.!?;\n]+")) {
 			String n = " " + norm(sentence) + " ";
+			if (TRADE.matcher(n).find()) continue; // "te dou X por Y" é proposta de troca, não promessa
 			Matcher m = PROMISE.matcher(n);
 			if (!m.find()) continue;
 			List<Item> items = findItems(n.substring(m.start()));
@@ -551,46 +384,12 @@ public final class PtTrade {
 		return n;
 	}
 
-	// ---------- a resposta do mob aceita? ----------
-
-	private static final Pattern ACCEPT = Pattern.compile("\\b(pode ser|fechado|combinado|aceito|topo|feito|negocio fechado|ta bom|esta bom|tudo bem|beleza|claro|com certeza|sim|ok|certo|vamos|bora|trato feito|eu troco|troco sim|manda)\\b");
-	/** Recusa de verdade ("não me engane" não é recusa) */
-	private static final Pattern REFUSE = Pattern.compile("(^\\s*nao\\b|\\b(nem pensar|jamais|nunca|recuso|sem chance|de jeito nenhum|nada feito|esquece|nao (quero|aceito|troco|posso|vou|da|rola|faco|tenho interesse)))");
-	/** Aceite explícito, que vale mesmo com "mas" ("fechado, mas não me engane") */
-	private static final Pattern FIRM_ACCEPT = Pattern.compile("\\b(fechado|combinado|negocio fechado|trato feito|aceito)\\b");
-	/** Começo de uma possível contraproposta */
-	private static final Pattern COUNTER = Pattern.compile("\\b(mas|porem|so que|em vez|ao inves|contudo|entretanto|todavia|prefiro|que tal)\\b");
+	// ---------- pedido de desconto ----------
 
 	/** O jogador pediu desconto num item à venda? Só então uma "pechincha" (bargain) é aplicada. */
 	private static final Pattern DISCOUNT = Pattern.compile("\\b(desconto|descontinho|mais barato|mais barata|barateia|baratear|abaixa|abaixar|baixa o preco|baixar o preco|pechinch\\w*|menos esmeralda\\w*|preco menor|faz por menos|faz mais barato)\\b");
 
 	public static boolean asksDiscount(String text) {
 		return text != null && DISCOUNT.matcher(" " + norm(text) + " ").find();
-	}
-
-	/**
-	 * A resposta do mob aceita a troca?
-	 * - recusa de verdade → não; aceite firme ("fechado", "combinado") → sim;
-	 * - "mas"/"que tal" seguido de outra oferta (número ou item) → contraproposta → não;
-	 * - senão: sim se a IA marcou a troca ou se a fala tem palavra de aceite.
-	 * @param modelSaidYes a IA preencheu barter, ou bargain com agree=yes
-	 */
-	public static boolean accepted(String say, boolean modelSaidYes) {
-		String s = " " + norm(say == null ? "" : say) + " ";
-		if (REFUSE.matcher(s).find()) return false;
-		if (FIRM_ACCEPT.matcher(s).find()) return true;
-		Matcher c = COUNTER.matcher(s);
-		while (c.find()) {
-			String tail = s.substring(c.end());
-			if (tail.matches(".*\\d.*") || !findItems(tail).isEmpty() || hasNumberWord(tail)) return false;
-		}
-		return modelSaidYes || ACCEPT.matcher(s).find();
-	}
-
-	private static boolean hasNumberWord(String t) {
-		for (String w : t.trim().split(" ")) {
-			if (NUMBERS.containsKey(w) && !w.equals("um") && !w.equals("uma")) return true;
-		}
-		return false;
 	}
 }

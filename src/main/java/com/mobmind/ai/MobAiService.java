@@ -2908,29 +2908,13 @@ public final class MobAiService {
 		boolean creativeTaunt = MobMindConfig.get().creativeTauntEnabled
 				&& Boolean.TRUE.equals(persona.creativeTaunt) && !piglinNeutralGold
 				&& player.isCreative() && friendship < 60;
-		List<String> offers = new ArrayList<>();
-		// Lista de vendas só quando o assunto é comércio (economiza ~60 tokens por fala no resto da conversa)
-		if (mob instanceof net.minecraft.world.item.trading.Merchant merchant && !merchant.getOffers().isEmpty()
-				&& COMMERCE_TALK.matcher(userText == null ? "" : userText).find()) {
-			var list = merchant.getOffers();
-			for (int i = 0; i < Math.min(list.size(), 8); i++) {
-				var o = list.get(i);
-				String cost = com.mobmind.util.ItemNamesPt.withCount(o.getCostA());
-				if (!o.getCostB().isEmpty()) {
-					cost += " + " + com.mobmind.util.ItemNamesPt.withCount(o.getCostB());
-				}
-				// nome em inglês só entre colchetes, para o campo "bargain" do JSON
-				offers.add(com.mobmind.util.ItemNamesPt.withCount(o.getResult()) + " por " + cost
-						+ " [" + getEnglishItemName(o.getResult()) + "]");
-			}
-		}
 		String knownName = com.mobmind.state.MobMemory.knownName(mob.getUUID(), playerId);
 		String situation = PromptPt.situation(new PromptPt.Situation(
 				knownName != null ? knownName : player.getGameProfile().name(), isFemaleSkin(player), friendship, player.isCreative(),
 				mob.getHealth(), mob.getMaxHealth(),
 				com.mobmind.util.WorldSensePt.describe(mob, player) + villageFameLine(mob, playerId),
 				holding, mob.getTarget() == player,
-				grudges, creativeTaunt, offers))
+				grudges, creativeTaunt))
 				+ giveableLinePt(mob) + activeDealLinePt(mob, playerId)
 				+ com.mobmind.state.Deliveries.describePt(mob.getUUID(), playerId);
 
@@ -2954,29 +2938,6 @@ public final class MobAiService {
 		return messages;
 	}
 
-	/**
-	 * Fork pt-BR: pedido de presente do jogador ("me dá 5 pães"). Vale para a resposta a esse pedido
-	 * e para a seguinte (o mob pode aceitar só depois: "então você vai me dar o pão?" → "fechado").
-	 */
-	private record GiftRequest(PtTrade.Item item, int repliesLeft) {}
-	private static final Map<String, GiftRequest> GIFT_REQUESTS = new ConcurrentHashMap<>();
-
-	/** Pedido de presente valendo agora (da fala atual ou o anterior ainda pendente). Chamado ao montar o pedido. */
-	private static PtTrade.Item noteGiftRequest(Mob mob, ServerPlayer player, String userText) {
-		String key = mob.getUUID() + ":" + player.getUUID();
-		PtTrade.Item asked = PtTrade.askedGift(userText);
-		GiftRequest pending = GIFT_REQUESTS.get(key);
-		if (asked != null) {
-			// "vai me dar o pão?" repete o pedido anterior sem a quantidade: mantém os 5 pães
-			if (pending != null && pending.item().id().equals(asked.id()) && asked.count() == 1) {
-				asked = pending.item();
-			}
-			GIFT_REQUESTS.put(key, new GiftRequest(asked, 2));
-			return asked;
-		}
-		return pending != null ? pending.item() : null;
-	}
-
 	private static final Map<String, Long> LAST_THREAT = new ConcurrentHashMap<>();
 
 	/** Fork pt-BR: ameaça fica na memória do mob e corre pela vila (no máximo uma vez por minuto). */
@@ -2990,19 +2951,49 @@ public final class MobAiService {
 		com.mobmind.behavior.VillageReputation.spread(mob, player.getUUID(), -6, "ameaçou");
 	}
 
-	/** Fork pt-BR: "- Você pode dar: Pão [bread], Trigo [wheat]..." (a IA escolhe o deal daqui). */
+	/**
+	 * Fork pt-BR: o que o mob pode dar, com os preços das vendas dele, e o que ele compra:
+	 * "- Você pode dar: Pão [bread] (vende 6 por 1 Esmeralda), Trigo [wheat]..." e
+	 * "- Você compra: 20 Trigo [wheat] por 1 Esmeralda." É a referência de valor da IA para
+	 * presentes e trocas; os colchetes são o nome usado no deal e no bargain.
+	 */
 	private static String giveableLinePt(Mob mob) {
 		try {
 			List<Item> items = BehaviorActions.giveableItems(mob);
 			if (items.isEmpty()) return "";
+			Map<Item, String> sells = new java.util.HashMap<>();
+			List<String> buys = new ArrayList<>();
+			if (mob instanceof net.minecraft.world.item.trading.Merchant merchant) {
+				for (var o : merchant.getOffers()) {
+					var result = o.getResult();
+					var costA = o.getCostA();
+					if (result.is(net.minecraft.world.item.Items.EMERALD) && o.getCostB().isEmpty()) {
+						if (buys.size() < 5) {
+							buys.add(costA.getCount() + " " + costA.getHoverName().getString()
+									+ " [" + BuiltInRegistries.ITEM.getKey(costA.getItem()).getPath() + "] por "
+									+ result.getCount() + " " + result.getHoverName().getString());
+						}
+					} else {
+						String cost = costA.getCount() + " " + costA.getHoverName().getString();
+						if (!o.getCostB().isEmpty()) {
+							cost += " + " + o.getCostB().getCount() + " " + o.getCostB().getHoverName().getString();
+						}
+						sells.putIfAbsent(result.getItem(), "vende " + result.getCount() + " por " + cost);
+					}
+				}
+			}
 			StringBuilder sb = new StringBuilder("- Você pode dar: ");
 			for (int i = 0; i < Math.min(items.size(), 10); i++) {
 				if (i > 0) sb.append(", ");
 				Item it = items.get(i);
 				sb.append(new net.minecraft.world.item.ItemStack(it).getHoverName().getString())
 						.append(" [").append(BuiltInRegistries.ITEM.getKey(it).getPath()).append(']');
+				String sell = sells.get(it);
+				if (sell != null) sb.append(" (").append(sell).append(')');
 			}
-			return sb.append(".\n").toString();
+			sb.append(".\n");
+			if (!buys.isEmpty()) sb.append("- Você compra: ").append(String.join("; ", buys)).append(".\n");
+			return sb.toString();
 		} catch (Exception e) {
 			return "";
 		}
@@ -3052,89 +3043,6 @@ public final class MobAiService {
 		} catch (Exception e) {
 			return "";
 		}
-	}
-
-	/** Fork pt-BR: "ele te dá 1 Diamante; você daria 20 Pão" (nomes do jogo em português). */
-	private static String describePt(PtTrade.Proposal p) {
-		return "ele te dá " + listPt(p.gives()) + "; você daria " + listPt(p.takes());
-	}
-
-	private static String listPt(List<PtTrade.Item> items) {
-		StringBuilder sb = new StringBuilder();
-		for (int i = 0; i < items.size(); i++) {
-			if (i > 0) sb.append(" + ");
-			sb.append(items.get(i).count()).append(' ').append(com.mobmind.util.ItemNamesPt.ptName(items.get(i).id()));
-		}
-		return sb.toString();
-	}
-
-	/** Fala sobre comércio: então a lista de vendas do mob entra no pedido. */
-	private static final java.util.regex.Pattern COMMERCE_TALK = java.util.regex.Pattern.compile(
-			"(?iu)(troc|vend|compr|pre[cç]o|quanto|custa|esmeralda|oferta|negoci|barat|desconto|tem pra|o que voc[eê] tem|loja|mercad|trade|sell|buy|emerald)");
-
-	/** Fork pt-BR: última proposta de troca de cada jogador para cada mob, válida por 3 minutos */
-	private record PendingProposal(PtTrade.Proposal proposal, long timeMs) {}
-	private static final Map<String, PendingProposal> PENDING_PROPOSALS = new ConcurrentHashMap<>();
-	private static final long PROPOSAL_TTL_MS = 180_000;
-
-	/**
-	 * Proposta valendo agora: a da fala atual (corrigida pelo inventário do jogador) ou,
-	 * se a fala não tiver proposta, a última feita a este mob nos últimos 3 minutos
-	 * (o mob pode aceitar só na resposta seguinte: "tá, você aceitou ou não?" → "combinado").
-	 */
-	private static PtTrade.Proposal currentProposal(ServerPlayer player, Mob mob, String userText) {
-		String key = mob.getUUID() + ":" + player.getUUID();
-		PtTrade.Proposal prop = PtTrade.parse(userText);
-		if (prop != null) {
-			prop = orientByInventory(player, prop);
-			PENDING_PROPOSALS.put(key, new PendingProposal(prop, System.currentTimeMillis()));
-			return prop;
-		}
-		PendingProposal pending = PENDING_PROPOSALS.get(key);
-		if (pending != null && System.currentTimeMillis() - pending.timeMs() < PROPOSAL_TTL_MS) {
-			return pending.proposal();
-		}
-		PENDING_PROPOSALS.remove(key);
-		return null;
-	}
-
-	/** Frase ambígua: se o jogador não tem o que daria, mas tem o outro lado, inverte a proposta */
-	private static PtTrade.Proposal orientByInventory(ServerPlayer player, PtTrade.Proposal prop) {
-		if (playerHasAll(player, prop.gives())) return prop;
-		if (playerHasAll(player, prop.takes())) {
-			MobMindMod.LOGGER.info("[MobMind] Trade proposal flipped by inventory: {}", PtTrade.describe(prop.swapped()));
-			return prop.swapped();
-		}
-		return prop;
-	}
-
-	private static boolean playerHasAll(ServerPlayer player, List<PtTrade.Item> items) {
-		for (ItemCatalog.MatchedItem m : toMatched(items)) {
-			int have = 0;
-			var inv = player.getInventory();
-			for (int i = 0; i < inv.getContainerSize(); i++) {
-				var stack = inv.getItem(i);
-				if (!stack.isEmpty() && stack.is(m.item())) have += stack.getCount();
-			}
-			if (have < m.count()) return false;
-		}
-		return true;
-	}
-
-	/** Fork pt-BR: IDs de registro (de PtTrade) → itens do jogo; ignora IDs desconhecidos */
-	private static List<ItemCatalog.MatchedItem> toMatched(List<PtTrade.Item> items) {
-		List<ItemCatalog.MatchedItem> out = new ArrayList<>();
-		for (PtTrade.Item it : items) {
-			try {
-				var id = net.minecraft.resources.Identifier.parse(it.id());
-				Item item = BuiltInRegistries.ITEM.getValue(id);
-				if (item == null || item == net.minecraft.world.item.Items.AIR) continue;
-				out.add(new ItemCatalog.MatchedItem(item, id.getPath(), it.count()));
-			} catch (Exception e) {
-				MobMindMod.LOGGER.warn("[MobMind] Unknown item id in trade: {}", it.id());
-			}
-		}
-		return out;
 	}
 
 	/** 把一轮对话（user+assistant）持久化到 MobMindState，重启游戏后仍可读取 */

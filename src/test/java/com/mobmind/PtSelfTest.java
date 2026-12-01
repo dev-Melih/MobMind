@@ -27,6 +27,7 @@ public final class PtSelfTest {
 		affinity();
 		events();
 		deliveries();
+		items();
 		System.out.println(checks + " verificações, " + failures + " falha(s)");
 		if (failures > 0) System.exit(1);
 	}
@@ -65,6 +66,16 @@ public final class PtSelfTest {
 		for (String t : all) {
 			check(t != null && !t.isBlank() && !t.matches("(?s).*\\p{IsHan}.*"), "acontecimento em português: " + t);
 		}
+	}
+
+	private static void items() {
+		var found = com.mobmind.ai.PtTrade.findItems("2 packs de pão e meia dúzia de ovos");
+		check(found.size() == 2 && found.get(0).count() == 128 && found.get(1).count() == 6, "quantidades: " + found);
+		check(com.mobmind.ai.PtTrade.promisedItem("vou te trazer 10 trigos amanhã") != null, "promessa");
+		check(com.mobmind.ai.PtTrade.promisedItem("te dou 3 pães por uma batata") == null, "troca não é promessa");
+		check("Lucas".equals(com.mobmind.ai.PtTrade.statedName("meu nome é Lucas")), "nome");
+		check(com.mobmind.ai.PtTrade.asksDiscount("faz mais barato o pão?"), "pedido de desconto");
+		check(!com.mobmind.ai.PromptPt.RULES.matches("(?s).*\\p{IsHan}.*"), "regras sem chinês");
 	}
 
 	private static void deliveries() {

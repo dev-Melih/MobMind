@@ -52,12 +52,14 @@ public class BarterActions {
 		if (!agree) return;
 		String itemLower = itemName.toLowerCase();
 		net.minecraft.world.entity.Entity entity = (net.minecraft.world.entity.Entity) merchant;
+		// o item vem como id ("bread") ou nome; o nome da oferta está no idioma do jogo, então compara pelo item
+		Item target = com.mobmind.ai.TradeService.resolve(itemName);
 
 		MerchantOffers offers = merchant.getOffers();
 		for (int i = 0; i < offers.size(); i++) {
 			MerchantOffer offer = offers.get(i);
 			String rName = offer.getResult().getHoverName().getString().toLowerCase();
-			if (!rName.contains(itemLower)) continue;
+			if (target != null ? !offer.getResult().is(target) : !rName.contains(itemLower)) continue;
 
 			int origCostA = offer.getBaseCostA().getCount();
 			int curCostA = offer.getCostA().getCount();
