@@ -7,6 +7,8 @@
 - **Filtro de alucinações do Whisper**: descarta "Legendas pela comunidade Amara.org", "Obrigado por assistir" etc. e remove anotações como [Música].
 - **Variação de voz por mob** (`ttsVaryPerMob`): com modelos Piper (uma voz só), cada mob fala numa velocidade levemente diferente e estável.
 - Guia `docs/VOZ-PT.md` com links e passo a passo.
+- **Configuração automática da voz**: ao iniciar e ao entrar num mundo, o mod procura modelos em `~/MobMind-voz` e `<jogo>/mobmind-voz` e preenche as pastas sozinho (só se estiverem vazias ou inválidas).
+- **`instalar-voz-pt.bat`**: baixa e extrai Whisper base + Piper pt-BR em `~/MobMind-voz` usando curl/tar do Windows; pula o que já existe e refaz o que estiver incompleto.
 
 ### Alterado
 - A biblioteca embutida não exige mais os executáveis do sherpa-onnx: basta a pasta do modelo. O executável vira alternativa opcional.

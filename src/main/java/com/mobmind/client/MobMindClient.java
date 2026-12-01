@@ -96,6 +96,10 @@ public class MobMindClient implements ClientModInitializer {
 			// Fork pt-BR: o Whisper usa o idioma do jogo; precisa saber antes de pré-carregar
 			String langCode = getCurrentLanguageCode();
 			LocalVoice.setClientLanguage(langCode);
+			// Fork pt-BR: se os modelos foram baixados com o jogo aberto, detecta ao entrar no mundo
+			if (MobMindConfig.get().autoDetectVoiceModels()) {
+				MobMindConfig.save();
+			}
 			SherpaLocal.prewarm(MobMindConfig.get());
 			// 同步客户端语言设置到服务端
 			if (langCode != null) {

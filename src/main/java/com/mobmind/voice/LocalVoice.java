@@ -153,6 +153,82 @@ public final class LocalVoice {
 		return configured.equals("zh") ? "zh" : "";
 	}
 
+	// ---------- Fork pt-BR: detecção automática das pastas de modelo ----------
+
+	/** Pastas onde o mod procura modelos: ~/MobMind-voz e <pasta do jogo>/mobmind-voz. */
+	public static java.util.List<Path> defaultModelRoots(Path gameDir) {
+		java.util.List<Path> roots = new java.util.ArrayList<>();
+		String home = System.getProperty("user.home");
+		if (home != null && !home.isBlank()) roots.add(Path.of(home, "MobMind-voz"));
+		if (gameDir != null) roots.add(gameDir.resolve("mobmind-voz"));
+		return roots;
+	}
+
+	/**
+	 * Preenche sttModelDir / ttsModelDir sozinho quando estão vazios ou apontam para uma pasta inválida.
+	 * Nunca troca uma configuração que já funciona.
+	 * Reconhecimento: prefere whisper-base, depois tiny, depois small (ignora modelos ".en", só inglês).
+	 * Voz: prefere Piper pt_BR; senão qualquer modelo válido.
+	 * @return true se mudou algo (chamar save())
+	 */
+	public static boolean autoDetectModels(MobMindConfig cfg, java.util.List<Path> roots) {
+		boolean changed = false;
+		if (sttKind(cfg) == null) {
+			Path found = bestModelDir(roots, true, cfg);
+			if (found != null) {
+				cfg.sttModelDir = found.toString();
+				changed = true;
+			}
+		}
+		if (ttsType(cfg) == null) {
+			Path found = bestModelDir(roots, false, cfg);
+			if (found != null) {
+				cfg.ttsModelDir = found.toString();
+				changed = true;
+			}
+		}
+		return changed;
+	}
+
+	private static Path bestModelDir(java.util.List<Path> roots, boolean stt, MobMindConfig cfg) {
+		Path best = null;
+		int bestScore = Integer.MAX_VALUE;
+		// Cópia só para testar pastas: a configuração real não é tocada durante a busca
+		MobMindConfig probe = new MobMindConfig();
+		for (Path root : roots) {
+			if (root == null || !Files.isDirectory(root)) continue;
+			java.util.List<Path> dirs;
+			try (Stream<Path> s = Files.list(root)) {
+				dirs = s.filter(Files::isDirectory).sorted().toList();
+			} catch (IOException e) {
+				continue;
+			}
+			for (Path d : dirs) {
+				String n = d.getFileName().toString().toLowerCase(Locale.ROOT);
+				int score;
+				if (stt) {
+					if (n.endsWith(".en")) continue; // só inglês
+					probe.sttModelDir = d.toString();
+					String kind = sttKind(probe);
+					if (kind == null) continue;
+					score = !kind.equals("whisper") ? 50
+							: n.contains("whisper-base") ? 0
+							: n.contains("whisper-tiny") ? 1
+							: n.contains("whisper-small") ? 2 : 10;
+				} else {
+					probe.ttsModelDir = d.toString();
+					if (ttsType(probe) == null) continue;
+					score = n.contains("pt_br") ? 0 : n.contains("pt_") ? 5 : 20;
+				}
+				if (score < bestScore) {
+					bestScore = score;
+					best = d;
+				}
+			}
+		}
+		return best;
+	}
+
 	/** Modelo de reconhecimento pronto (basta para a biblioteca embutida; não precisa do .exe). */
 	public static boolean isSttReady(MobMindConfig cfg) {
 		return sttKind(cfg) != null;

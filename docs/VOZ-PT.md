@@ -8,6 +8,20 @@ O mod usa a biblioteca **sherpa-onnx**, que já vem dentro do `.jar`. Você só 
 | Entender sua voz (reconhecimento) | Whisper multilíngue | tiny ~110 MB · base ~200 MB |
 | Voz dos mobs (síntese) | Piper pt-BR | ~65 MB |
 
+## Jeito automático (recomendado)
+
+1. Dê dois cliques em **`instalar-voz-pt.bat`** (na raiz do projeto). Ele baixa e extrai os dois
+   modelos em `C:\Users\<você>\MobMind-voz`. Pode rodar de novo sem problema: o que já estiver
+   instalado é pulado, e o que estiver incompleto é baixado de novo.
+2. Abra o jogo. Ao iniciar (e ao entrar num mundo), o mod procura os modelos em
+   `C:\Users\<você>\MobMind-voz` e em `<pasta do jogo>\mobmind-voz` e preenche o Ctrl+K sozinho.
+
+A detecção automática **nunca troca uma configuração que já funciona**: ela só age quando a pasta
+está vazia ou aponta para um lugar que não existe mais. Se houver vários modelos, prefere
+`whisper-base` (depois `tiny`, depois `small`; ignora os `.en`) e a voz `pt_BR`.
+
+O resto deste guia é o caminho manual, caso prefira.
+
 ## 1. Baixar os modelos
 
 Crie uma pasta, por exemplo `C:\MobMind-voz`, e baixe para dentro dela:

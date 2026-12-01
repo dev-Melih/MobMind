@@ -106,6 +106,25 @@ public class MobMindConfig {
 	/** Segundos que uma fala do jogador espera na fila antes de desistir. */
 	public int playerWaitSeconds = 60;
 
+	/**
+	 * Fork pt-BR: preenche as pastas de voz automaticamente se estiverem vazias/inválidas.
+	 * @return true se mudou algo
+	 */
+	public boolean autoDetectVoiceModels() {
+		try {
+			Path gameDir = FabricLoader.getInstance().getGameDir();
+			boolean changed = com.mobmind.voice.LocalVoice.autoDetectModels(this,
+					com.mobmind.voice.LocalVoice.defaultModelRoots(gameDir));
+			if (changed) {
+				MobMindMod.LOGGER.info("[MobMind] Voice models auto-detected: stt='{}' tts='{}'", sttModelDir, ttsModelDir);
+			}
+			return changed;
+		} catch (Exception e) {
+			MobMindMod.LOGGER.warn("[MobMind] Voice model auto-detection failed: {}", e.getMessage());
+			return false;
+		}
+	}
+
 	/** Pedidos simultâneos efetivos. */
 	public int effectiveParallelRequests() {
 		if (maxParallelRequests > 0) return maxParallelRequests;
@@ -133,6 +152,8 @@ public class MobMindConfig {
 		}
 		// 自动检测本地 Ollama 服务（不覆盖用户已手动配置的端点）
 		INSTANCE.autoDetectOllama();
+		// Fork pt-BR: encontra sozinho os modelos de voz em ~/MobMind-voz ou <jogo>/mobmind-voz
+		INSTANCE.autoDetectVoiceModels();
 		save();
 	}
 
