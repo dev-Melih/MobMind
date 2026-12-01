@@ -119,7 +119,7 @@ public class MobMindClient implements ClientModInitializer {
 	private static boolean isEnglishUi() {
 		try {
 			String title = net.minecraft.locale.Language.getInstance().getOrDefault("gui.mobmind.config.title", "");
-			return title.endsWith("Settings");
+			return com.mobmind.util.LangUtil.isNonChineseText(title);
 		} catch (Exception e) {
 			return false;
 		}

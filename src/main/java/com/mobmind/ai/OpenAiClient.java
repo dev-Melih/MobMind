@@ -53,6 +53,10 @@ public final class OpenAiClient {
 		body.addProperty("stream", false);
 		// 关键：禁用思考模式，否则 qwen3/gemma4 等模型会把 token 全用在 reasoning 上导致 content 为空
 		body.addProperty("think", false);
+		// Fork pt-BR: força o modelo a gerar JSON válido (ajuda muito modelos pequenos de 1B–3B)
+		if (cfg.ollamaJsonMode) {
+			body.addProperty("format", "json");
+		}
 		// 模型加载后在内存中保持30分钟，避免 Ollama 默认5分钟空闲后卸载导致下次请求冷启动（"时好时坏"主因）
 		body.addProperty("keep_alive", cfg.ollamaKeepAlive == null || cfg.ollamaKeepAlive.isBlank() ? "30m" : cfg.ollamaKeepAlive);
 

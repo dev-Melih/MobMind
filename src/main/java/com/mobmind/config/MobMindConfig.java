@@ -99,6 +99,8 @@ public class MobMindConfig {
 	public int historyMessages = 8;
 	/** Eventos automáticos (levar dano, presentes, plantações...) usam a IA? Desligar alivia PCs fracos. */
 	public boolean autoEventsUseAi = true;
+	/** Força o Ollama a responder em JSON válido (recomendado para modelos pequenos). */
+	public boolean ollamaJsonMode = true;
 	/** Segundos que uma fala do jogador espera na fila antes de desistir. */
 	public int playerWaitSeconds = 60;
 

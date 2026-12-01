@@ -82,11 +82,30 @@ public class MobMindHud implements HudElement {
 		ZH_TO_EN_MOOD.put("嫉妒", "jealous");
 	}
 
+	/** Fork pt-BR: humor em inglês (ou chinês) → português */
+	private static final Map<String, String> EN_TO_PT_MOOD = Map.ofEntries(
+			Map.entry("happy", "feliz"), Map.entry("angry", "bravo"), Map.entry("scared", "assustado"),
+			Map.entry("curious", "curioso"), Map.entry("calm", "calmo"), Map.entry("sad", "triste"),
+			Map.entry("relieved", "aliviado"), Map.entry("excited", "animado"), Map.entry("annoyed", "irritado"),
+			Map.entry("nervous", "nervoso"), Map.entry("proud", "orgulhoso"), Map.entry("suspicious", "desconfiado"),
+			Map.entry("surprised", "surpreso"), Map.entry("bored", "entediado"), Map.entry("hungry", "faminto"),
+			Map.entry("jealous", "com ciúmes"), Map.entry("envious", "com inveja"), Map.entry("speechless", "sem palavras"),
+			Map.entry("furious", "furioso"), Map.entry("friendly", "amigável"), Map.entry("greedy", "ganancioso"),
+			Map.entry("hostile", "hostil"), Map.entry("playful", "brincalhão"), Map.entry("tired", "cansado"),
+			Map.entry("confused", "confuso"), Map.entry("grateful", "grato"), Map.entry("wary", "cauteloso"));
+
+	private static String toPortugueseMood(String mood) {
+		String en = ZH_TO_EN_MOOD.getOrDefault(mood, mood);
+		String pt = EN_TO_PT_MOOD.get(en.toLowerCase(java.util.Locale.ROOT).trim());
+		return pt != null ? pt : mood;
+	}
+
 	private static String translateMood(String mood) {
 		if (mood == null || mood.isEmpty()) return mood;
 		Minecraft mc = Minecraft.getInstance();
 		if (mc == null || mc.getLanguageManager() == null) return mood;
 		String lang = mc.getLanguageManager().getSelected();
+		if (lang != null && lang.startsWith("pt")) return toPortugueseMood(mood);
 		if (lang == null || !lang.startsWith("en")) return mood;
 		String lower = mood.toLowerCase();
 		String translated = ZH_TO_EN_MOOD.get(mood);

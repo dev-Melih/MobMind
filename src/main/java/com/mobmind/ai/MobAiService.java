@@ -136,7 +136,7 @@ public final class MobAiService {
 		nearby.sort(java.util.Comparator.comparingDouble(m -> m.distanceToSqr(player)));
 		// IA local: por padrão só o mob mais próximo responde (cada resposta extra custa uma chamada inteira)
 		int count = Math.min(Math.max(1, MobMindConfig.get().effectiveChatResponders()), nearby.size());
-		String langHint = isEnglish(text) ? t("请用英文回复。", "Please reply in English.", playerId) : "";
+		String langHint = isEnglish(text) && !isPortugueseUi(playerId) ? t("请用英文回复。", "Please reply in English.", playerId) : "";
 		String heard = isEnglishUi(playerId)
 				? "(You hear player " + player.getGameProfile().name() + " say: \"" + text + "\". You are nearby. Respond in character. " + langHint + ")"
 				: "（你听到玩家" + player.getGameProfile().name() + "说：\"" + text + "\"，你在附近，按你的性格回应一句。" + langHint + "）";
@@ -167,11 +167,16 @@ public final class MobAiService {
 		return com.mobmind.state.MobMindState.isPlayerEnglish(playerId);
 	}
 
+	/** Fork pt-BR: jogador com o jogo em português → pedido compacto em português */
+	private static boolean isPortugueseUi(java.util.UUID playerId) {
+		return com.mobmind.state.MobMindState.isPlayerPortuguese(playerId);
+	}
+
 	/** 无玩家参数时的兜底检测（用于无法确定玩家的场景，准确性较低） */
 	private static boolean isEnglishUi() {
 		try {
 			String title = net.minecraft.locale.Language.getInstance().getOrDefault("gui.mobmind.config.title", "");
-			return title.endsWith("Settings");
+			return com.mobmind.util.LangUtil.isNonChineseText(title);
 		} catch (Exception e) {
 			return false;
 		}
@@ -349,7 +354,7 @@ public final class MobAiService {
 			}
 		}
 
-		if (isEnglish(text)) {
+		if (isEnglish(text) && !isPortugueseUi(playerId)) {
 			text += t("（请用英文回复）", "(Please reply in English)", playerId);
 		}
 		respond(player, mob, text, true, true);
@@ -2366,6 +2371,9 @@ public final class MobAiService {
 	private static List<OpenAiClient.ChatMessage> buildMessages(Personality persona, Mob mob,
 															ServerPlayer player, String userText) {
 		java.util.UUID playerId = player.getUUID();
+		if (isPortugueseUi(playerId)) {
+			return buildMessagesPt(persona, mob, player, userText);
+		}
 		int friendship = MobMindState.friendship(mob, playerId);
 		Level level = mob.level();
 		boolean english = isEnglishUi(playerId);
@@ -2606,6 +2614,87 @@ public final class MobAiService {
 		messages.add(new OpenAiClient.ChatMessage("user", userText));
 		// 暂存当前用户消息，finish() 后再持久化（连同 assistant 回复一起写入）
 		PENDING.put(mob.getUUID() + ":" + player.getUUID(), userText);
+		return messages;
+	}
+
+	/**
+	 * Fork pt-BR: pedido compacto em português, organizado para o cache do Ollama.
+	 * Ordem: [system fixo: regras + personalidade] [histórico] [situação atual + fala].
+	 * O histórico guarda só as falas (sem a situação), então tudo antes da última mensagem
+	 * se repete entre pedidos ao mesmo mob e o Ollama não precisa ler de novo.
+	 */
+	private static List<OpenAiClient.ChatMessage> buildMessagesPt(Personality persona, Mob mob,
+																 ServerPlayer player, String userText) {
+		java.util.UUID playerId = player.getUUID();
+		int friendship = MobMindState.friendship(mob, playerId);
+		Level level = mob.level();
+
+		// ----- parte fixa -----
+		PersonaRegistry.Persona spec = PersonaRegistry.forMob(mob);
+		boolean good = persona.alignment == null || persona.alignmentGood;
+		String personaText = PersonaRegistry.portugueseText(spec, good);
+		if (personaText == null) {
+			personaText = PromptPt.genericPersona(good);
+		}
+		StringBuilder traits = new StringBuilder();
+		if (isNitwit(mob)) {
+			traits.append(PromptPt.TRAIT_NITWIT).append('\n');
+		}
+		if (mob.isBaby()) {
+			String path = BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType()).getPath();
+			traits.append(path.equals("skeleton_horse") ? PromptPt.TRAIT_BABY_SKELETON_HORSE : PromptPt.TRAIT_BABY).append('\n');
+		} else if (PersonaRegistry.hasBabyPersona(mob)) {
+			traits.append(PromptPt.TRAIT_GROWN).append('\n');
+		}
+		String system = PromptPt.system(personaText, PersonalityGenerator.generateEnglishName(mob.getUUID()),
+				persona.sociability, persona.temper, persona.humor, traits.toString());
+
+		// ----- parte que muda -----
+		long dayTime = level.getOverworldClockTime() % 24000;
+		boolean night = dayTime >= 13000 && dayTime <= 23000;
+		var mainHand = player.getMainHandItem();
+		String holding = mainHand.isEmpty() || mainHand.getItem() == net.minecraft.world.item.Items.AIR
+				? "nada (mão vazia)" : getEnglishItemName(mainHand);
+		List<String> grudges = new ArrayList<>();
+		for (var g : MobMindState.getActiveGrudges(mob, playerId, level.getGameTime())) {
+			grudges.add(PromptPt.translateGrudge(g.description()));
+		}
+		boolean piglinNeutralGold = isPiglin(mob) && !isPiglinBrute(mob) && hasAnyGoldArmor(player);
+		boolean creativeTaunt = MobMindConfig.get().creativeTauntEnabled
+				&& Boolean.TRUE.equals(persona.creativeTaunt) && !piglinNeutralGold
+				&& player.isCreative() && friendship < 60;
+		List<String> offers = new ArrayList<>();
+		if (mob instanceof net.minecraft.world.item.trading.Merchant merchant && !merchant.getOffers().isEmpty()) {
+			var list = merchant.getOffers();
+			for (int i = 0; i < Math.min(list.size(), 8); i++) {
+				var o = list.get(i);
+				String cost = getEnglishItemName(o.getCostA()) + " x" + o.getCostA().getCount();
+				if (!o.getCostB().isEmpty()) {
+					cost += " + " + getEnglishItemName(o.getCostB()) + " x" + o.getCostB().getCount();
+				}
+				offers.add(cost + " -> " + getEnglishItemName(o.getResult()) + " x" + o.getResult().getCount());
+			}
+		}
+		String situation = PromptPt.situation(new PromptPt.Situation(
+				player.getGameProfile().name(), isFemaleSkin(player), friendship, player.isCreative(),
+				mob.getHealth(), mob.getMaxHealth(), night,
+				PromptPt.weather(level.isThundering(), level.isRaining()),
+				holding, mob.getTarget() == player,
+				EnvironmentSense.describe(mob, true),
+				grudges, creativeTaunt, offers));
+
+		List<OpenAiClient.ChatMessage> messages = new ArrayList<>();
+		messages.add(new OpenAiClient.ChatMessage("system", system));
+		List<MobMindState.ConversationEntry> history = MobMindState.getRecentConversationHistory(
+				mob.getUUID(), playerId, memoryLimit());
+		if (history != null) {
+			for (MobMindState.ConversationEntry entry : history) {
+				messages.add(new OpenAiClient.ChatMessage(entry.role(), entry.content()));
+			}
+		}
+		messages.add(new OpenAiClient.ChatMessage("user", PromptPt.lastUserMessage(situation, userText)));
+		// O histórico guarda só a fala, sem a situação (mantém o começo do pedido igual entre mensagens)
+		PENDING.put(mob.getUUID() + ":" + playerId, userText);
 		return messages;
 	}
 

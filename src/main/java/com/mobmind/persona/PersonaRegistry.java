@@ -36,9 +36,59 @@ public final class PersonaRegistry {
 
 	private static final Map<String, Persona> BY_ENTITY = new HashMap<>();
 	private static final Map<String, Persona> BABY_BY_ENTITY = new HashMap<>();
+	/** Personalidades compactas em português (personas_pt.json), por chave */
+	private static final Map<String, JsonObject> PT_BY_KEY = new HashMap<>();
 
 	static {
 		load();
+		loadPortuguese();
+	}
+
+	private static void loadPortuguese() {
+		try (InputStream in = PersonaRegistry.class.getResourceAsStream("/assets/mobmind/personas_pt.json")) {
+			if (in == null) {
+				MobMindMod.LOGGER.warn("[MobMind] personas_pt.json not found");
+				return;
+			}
+			JsonObject root = JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
+			for (String key : root.keySet()) {
+				if (key.startsWith("_") || !root.get(key).isJsonObject()) continue;
+				PT_BY_KEY.put(key, root.getAsJsonObject(key));
+			}
+			MobMindMod.LOGGER.info("[MobMind] Loaded {} Portuguese personas", PT_BY_KEY.size());
+		} catch (Exception e) {
+			MobMindMod.LOGGER.error("[MobMind] Failed to load Portuguese personas", e);
+		}
+	}
+
+	private static final String HOSTIL_BOA = "rara: ainda é monstro e perigoso, mas se contém; respeito, presentes, ajuda ou um inimigo em comum podem conquistar você, e você protege os poucos que aceita";
+	private static final String HOSTIL_MA = "comum: espalha medo e segue fome, vingança, território ou destruição; pode fingir cooperar, mas não vira bichinho manso sem motivo";
+	private static final String NEUTRO_BOA = "troca informações, faz alianças temporárias e aceita respeito, mas mantém instinto, regras e limites";
+	private static final String NEUTRO_MA = "põe interesse, território, bando ou instinto em primeiro lugar; pode ameaçar, enganar, roubar ou atacar";
+
+	/**
+	 * Texto compacto da personalidade em português, já com a descrição só da índole sorteada.
+	 * Retorna null se não houver versão em português (o chamador usa o texto original).
+	 */
+	public static String portugueseText(Persona spec, boolean good) {
+		if (spec == null) return null;
+		JsonObject o = PT_BY_KEY.get(spec.key());
+		if (o == null) return null;
+		boolean neutro = o.has("categoria") && "neutro".equals(o.get("categoria").getAsString());
+		String desc;
+		if (good) {
+			desc = o.has("boa") ? o.get("boa").getAsString() : (neutro ? NEUTRO_BOA : HOSTIL_BOA);
+		} else {
+			desc = o.has("ma") ? o.get("ma").getAsString() : (neutro ? NEUTRO_MA : HOSTIL_MA);
+		}
+		return "Você é " + str(o, "sou") + ".\n"
+				+ "Personalidade: " + str(o, "jeito") + ".\n"
+				+ "Jeito de falar: " + str(o, "fala") + ".\n"
+				+ "Sua índole (sorteada ao nascer, nunca muda): " + (good ? "BOA" : "MÁ") + " — " + desc + ".";
+	}
+
+	private static String str(JsonObject o, String k) {
+		return o.has(k) ? o.get(k).getAsString() : "";
 	}
 
 	private static void load() {

@@ -1,5 +1,20 @@
 # MobMind Changelog
 
+## [fork pt-BR] Otimização 2 — pedido compacto em português
+
+### Adicionado
+- **Modo português**: jogadores com o jogo em português (pt_br/pt_pt) recebem um pedido próprio, curto, em português; os mobs respondem em pt-BR (nomes de itens no JSON continuam em inglês, como o código exige).
+- **50 personalidades compactas** em `personas_pt.json` (~120 tokens cada, contra ~870 do original em chinês). Só a descrição da índole sorteada vai para a IA.
+- **Ordem amiga do cache**: regras e personalidade (fixas) primeiro; situação atual (amizade, vida, hora, ambiente, rancores, ofertas) junto da última fala. Em conversas seguidas com o mesmo mob, o Ollama reaproveita a leitura do começo.
+- **Modo JSON do Ollama** (`ollamaJsonMode`, padrão ligado): força JSON válido, essencial para modelos de 1B–3B.
+- Tradução da interface (`pt_br.json`) e humor do HUD em português.
+- Rancores (gravados em chinês pelo original) traduzidos no pedido em português.
+
+### Corrigido
+- Jogo em português (ou qualquer idioma que não seja chinês/inglês) caía no modo **chinês**; agora usa inglês, ou o modo português.
+- Detecção de idioma pelo título "…Settings" quebraria com a tradução; agora verifica se o texto tem caracteres chineses.
+- Falas em português eram tratadas como inglês e o mod pedia "responda em inglês".
+
 ## [fork pt-BR] Otimização 1 — fila com prioridade e limites
 
 ### Alterado

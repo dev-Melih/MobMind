@@ -162,15 +162,23 @@ public final class MobMindState {
 	public static boolean isPlayerEnglish(UUID playerId) {
 		String lang = PLAYER_LANGUAGE.get(playerId);
 		if (lang != null) {
-			return lang.startsWith("en");
+			// Fork pt-BR: qualquer idioma que não seja chinês usa os textos em inglês
+			// (antes só "en" usava inglês, e português caía no modo chinês)
+			return !lang.startsWith("zh");
 		}
 		// 兜底：用服务端语言检测（单人游戏时服务端与客户端语言一致）
 		try {
 			String title = net.minecraft.locale.Language.getInstance().getOrDefault("gui.mobmind.config.title", "");
-			return title.endsWith("Settings");
+			return com.mobmind.util.LangUtil.isNonChineseText(title);
 		} catch (Exception e) {
 			return false;
 		}
+	}
+
+	/** Fork pt-BR: o jogador está com o jogo em português? (pt_br, pt_pt) */
+	public static boolean isPlayerPortuguese(UUID playerId) {
+		String lang = PLAYER_LANGUAGE.get(playerId);
+		return lang != null && lang.startsWith("pt");
 	}
 
 	/** 标记一个物品为"生物给玩家的奖励"，生物自己不能捡回去（有效期1200tick=60秒） */
