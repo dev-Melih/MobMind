@@ -22,7 +22,7 @@ import java.util.ArrayList;
 public final class BehaviorActions {
 	private BehaviorActions() {}
 
-	public static final String[] VALID_ACTIONS = {"none", "calm", "follow", "stay", "flee", "gift", "attack"};
+	public static final String[] VALID_ACTIONS = {"none", "calm", "follow", "stay", "flee", "gift", "attack", "help"};
 
 	public static boolean isValid(String action) {
 		for (String a : VALID_ACTIONS) if (a.equals(action)) return true;
@@ -78,9 +78,15 @@ public final class BehaviorActions {
 					MobMindState.provoke(mob, player.getUUID(), now + 6000); // 5分钟激怒，压过好感
 					mob.setLastHurtByMob(player);
 					mob.setTarget(player);
+				} else if (MobMindState.isPlayerPortuguese(player.getUUID())) {
+					// Fork pt-BR: quem não sabe lutar (aldeão, vaca...) chama ajuda ou foge
+					return callHelp(mob, player);
 				} else {
 					return "none"; // 被动生物不会攻击，忽略
 				}
+			}
+			case "help" -> {
+				return callHelp(mob, player);
 			}
 			default -> { }
 		}
@@ -444,7 +450,7 @@ public final class BehaviorActions {
 			int asked = Math.max(1, count);
 			for (ItemStack c : giftCandidates(mob, random)) {
 				if (c.is(wanted)) {
-					int max = Math.min(16, Math.max(4, c.getCount() * 2));
+					int max = 16; // fork pt-BR: a IA decide a quantidade (limite de 16 por presente)
 					return new ItemStack(wanted, Math.min(asked, max));
 				}
 			}
@@ -468,7 +474,106 @@ public final class BehaviorActions {
 				}
 			}
 		}
+		if (wanted != null && wanted != Items.AIR
+				&& mob instanceof net.minecraft.world.item.trading.Merchant merchant) {
+			// item da lista de vendas: no máximo a quantidade de uma venda
+			for (var offer : merchant.getOffers()) {
+				if (offer.getResult().is(wanted)) {
+					ItemStack st = offer.getResult().copy();
+					st.setCount(Math.max(1, Math.min(Math.max(1, count), st.getCount())));
+					return st;
+				}
+			}
+		}
 		return giftFor(mob, random);
+	}
+
+	// ---------- Fork pt-BR: o que o mob pode dar (a IA escolhe daqui) ----------
+
+	/** Itens que este mob pode dar ou trocar: presentes típicos, inventário e lista de vendas. */
+	public static List<net.minecraft.world.item.Item> giveableItems(Mob mob) {
+		java.util.LinkedHashSet<net.minecraft.world.item.Item> set = new java.util.LinkedHashSet<>();
+		RandomSource random = RandomSource.create(mob.getUUID().getLeastSignificantBits());
+		for (ItemStack c : giftCandidates(mob, random)) {
+			if (!c.isEmpty()) set.add(c.getItem());
+		}
+		if (mob instanceof net.minecraft.world.entity.npc.InventoryCarrier carrier) {
+			var inv = carrier.getInventory();
+			for (int i = 0; i < inv.getContainerSize(); i++) {
+				if (!inv.getItem(i).isEmpty()) set.add(inv.getItem(i).getItem());
+			}
+		}
+		if (mob instanceof net.minecraft.world.item.trading.Merchant merchant) {
+			for (var offer : merchant.getOffers()) {
+				if (!offer.getResult().isEmpty()) set.add(offer.getResult().getItem());
+			}
+		}
+		set.remove(Items.AIR);
+		return new ArrayList<>(set);
+	}
+
+	public static boolean canGive(Mob mob, net.minecraft.world.item.Item item) {
+		return item != null && item != Items.AIR && giveableItems(mob).contains(item);
+	}
+
+	// ---------- Fork pt-BR: ameaças — o mob chama quem o defende ----------
+
+	private static final double HELP_RADIUS = 24.0;
+
+	/**
+	 * O mob chama ajuda contra o jogador: aldeões chamam os golens de ferro da vila; os outros,
+	 * os do mesmo bando que sabem lutar. Sem ninguém por perto, quem não luta foge.
+	 * Retorna a ação que realmente aconteceu ("help" ou "flee").
+	 */
+	public static String callHelp(Mob mob, Player player) {
+		Level level = mob.level();
+		long now = level.getLevelData().getGameTime();
+		if (player.isCreative() || player.isSpectator()) {
+			MobMindState.setOrder(mob, MobMindState.OrderType.FLEE, player.getUUID(), now + 1200);
+			return "flee";
+		}
+		boolean villagerSide = mob instanceof net.minecraft.world.entity.npc.villager.AbstractVillager
+				|| mob instanceof net.minecraft.world.entity.animal.golem.IronGolem;
+		var box = mob.getBoundingBox().inflate(HELP_RADIUS, 8.0, HELP_RADIUS);
+		List<Mob> allies = new ArrayList<>(level.getEntitiesOfClass(Mob.class, box, m -> {
+			if (m == mob || !m.isAlive()) return false;
+			if (villagerSide) {
+				return m instanceof net.minecraft.world.entity.animal.golem.IronGolem g && !g.isPlayerCreated();
+			}
+			return m.getType() == mob.getType() && (m instanceof Monster || m instanceof NeutralMob);
+		}));
+		allies.sort(java.util.Comparator.comparingDouble(m -> m.distanceToSqr(mob)));
+		int called = 0;
+		for (Mob ally : allies) {
+			if (called >= 4) break;
+			anger(ally, player, now);
+			called++;
+		}
+		boolean selfFights = (mob instanceof Monster || mob instanceof NeutralMob) && !villagerSide;
+		if (selfFights) anger(mob, player, now);
+		else MobMindState.setOrder(mob, MobMindState.OrderType.FLEE, player.getUUID(), now + 1200);
+		if (MobMindState.isPlayerPortuguese(player.getUUID())) {
+			String who = mob.getType().getDescription().getString();
+			String msg = called == 0
+					? "§e[MobMind] " + who + " pediu socorro, mas ninguém veio" + (selfFights ? "." : ". Ele fugiu.")
+					: villagerSide
+							? "§c[MobMind] " + who + " chamou " + (called == 1 ? "o golem de ferro" : called + " golens de ferro") + "!"
+							: "§c[MobMind] " + who + " chamou o bando (" + called + ")!";
+			player.sendSystemMessage(net.minecraft.network.chat.Component.literal(msg));
+		}
+		com.mobmind.MobMindMod.LOGGER.info("[MobMind] {} chamou ajuda: {} aliado(s)", mob.getType().getDescription().getString(), called);
+		return called > 0 || selfFights ? "help" : "flee";
+	}
+
+	private static void anger(Mob m, Player player, long now) {
+		MobMindState.clearCalm(m, player.getUUID());
+		MobMindState.provoke(m, player.getUUID(), now + 6000);
+		if (m instanceof NeutralMob n) {
+			n.setPersistentAngerTarget(net.minecraft.world.entity.EntityReference.of(player));
+			n.startPersistentAngerTimer();
+		}
+		m.setLastHurtByMob(player);
+		m.setTarget(player);
 	}
 
 	/**

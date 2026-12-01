@@ -41,6 +41,19 @@ public final class AffinityPt {
 	private static final Pattern INSULT_RE = wordsPattern(INSULTS);
 	private static final Pattern POLITE_RE = wordsPattern(POLITE);
 
+	/** Ameaças de violência (sem acento, minúsculas). Só para lembrança e fama na vila: a reação é da IA. */
+	private static final Pattern THREAT_RE = Pattern.compile(
+			"(?<![a-z])(vou te (matar|bater|quebrar|socar|furar|machucar|explodir|queimar|espancar)|te (mato|quebro|furo|espanco)"
+			+ "|vou matar (voce|vc)|(eu )?(acabo|acabar) com (voce|vc)|(a )?sua vida ou|ou (eu )?te (mato|bato|quebro)"
+			+ "|ou (voce|vc) morre|vai morrer|se (voce|vc) nao .{0,40}(eu )?vou te)");
+
+	public static boolean isThreat(String userText) {
+		if (userText == null || userText.isBlank()) return false;
+		String t = userText.strip();
+		if (t.startsWith("(") || t.startsWith("（")) return false;
+		return THREAT_RE.matcher(norm(t)).find();
+	}
+
 	public enum Tone { INSULT, POLITE, NEUTRAL, EVENT }
 
 	public static Tone tone(String userText) {
@@ -49,7 +62,7 @@ public final class AffinityPt {
 		// Eventos automáticos chegam como descrição entre parênteses, não como fala do jogador
 		if (t.startsWith("(") || t.startsWith("（")) return Tone.EVENT;
 		String n = norm(t);
-		if (INSULT_RE.matcher(n).find()) return Tone.INSULT;
+		if (INSULT_RE.matcher(n).find() || THREAT_RE.matcher(n).find()) return Tone.INSULT;
 		if (POLITE_RE.matcher(n).find()) return Tone.POLITE;
 		return Tone.NEUTRAL;
 	}

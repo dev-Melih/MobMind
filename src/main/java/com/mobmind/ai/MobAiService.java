@@ -2227,8 +2227,14 @@ public final class MobAiService {
 	private record Bargain(String item, boolean agree) {}
 	/** 以物易物：玩家交付 gives 列表，生物回赠 takes 列表 */
 	private record Barter(List<ItemCatalog.MatchedItem> gives, List<ItemCatalog.MatchedItem> takes) {}
+	/** Fork pt-BR: o que a IA decidiu entregar (give) e, numa troca, o que pede ao jogador (get). */
+	private record Deal(String give, int giveCount, String get, int getCount) {}
 	private record ParsedReply(String say, String mood, String action, int friendshipDelta,
-							   Bargain bargain, Barter barter) {}
+							   Bargain bargain, Barter barter, Deal deal) {
+		ParsedReply(String say, String mood, String action, int friendshipDelta, Bargain bargain, Barter barter) {
+			this(say, mood, action, friendshipDelta, bargain, barter, null);
+		}
+	}
 
 	/** Evento automático (prioridade baixa): descartado se a IA estiver ocupada. */
 	private static void respond(ServerPlayer player, Mob mob, String userText, boolean applyActions) {
@@ -2362,7 +2368,7 @@ public final class MobAiService {
 			if (!localized.equals(reply.say())) {
 				MobMindMod.LOGGER.info("[MobMind] fala traduzida: \"{}\" → \"{}\"", reply.say(), localized);
 				reply = new ParsedReply(localized, reply.mood(), reply.action(), reply.friendshipDelta(),
-						reply.bargain(), reply.barter());
+						reply.bargain(), reply.barter(), reply.deal());
 			}
 		}
 		int delta = reply.friendshipDelta();
@@ -2374,101 +2380,62 @@ public final class MobAiService {
 				MobMindMod.LOGGER.info("[MobMind] amizade: IA sugeriu {} → aplicado {} ({})", delta, checked, AffinityPt.tone(said));
 			}
 			delta = checked;
+			if (AffinityPt.isThreat(said)) noteThreat(mob, player);
 		}
 		int friendship = MobMindState.adjustFriendship(mob, player.getUUID(), delta);
 		String action = "none";
+		Barter dealBarter = null;
 		if (applyActions) {
 			String wanted = reply.action();
 			boolean giftRequested = false;
+			boolean fleeAfterGift = false;
 			net.minecraft.world.item.Item giftItem = null;
 			int giftCount = 0;
 			if (isPortugueseUi(player.getUUID())) {
-				// Fork pt-BR: se o mob diz na fala que está dando algo ("toma, 2 pães pra você"),
-				// entrega de verdade esse item (o modelo pequeno às vezes esquece action=gift).
-				// Não vale no meio de uma negociação, para não confundir com a troca.
-				String key = mob.getUUID() + ":" + player.getUUID();
-				// (o "barter" que o modelo inventa é ignorado no pt: só conta proposta lida da fala do jogador)
-				String said = lastUserText(mob.getUUID(), player.getUUID());
-				PendingProposal pp = PENDING_PROPOSALS.get(key);
-				boolean freshProposal = pp != null && System.currentTimeMillis() - pp.timeMs() < PROPOSAL_TTL_MS;
-				boolean tradeTalk = PtTrade.parse(said) != null
-						|| (freshProposal && PtTrade.askedGift(said) == null);
-				if (PtTrade.playerOffers(said) != null) {
-					// O jogador está oferecendo um presente: quem dá é ele, não o mob
-					GIFT_REQUESTS.remove(key);
-					if ("gift".equals(wanted)) {
-						MobMindMod.LOGGER.info("[MobMind] jogador oferece presente; ignorando action gift do mob");
-						wanted = "none";
-					}
-					tradeTalk = true; // pula as regras de presente abaixo
-				}
-				GiftRequest request = GIFT_REQUESTS.get(key);
-				if (!tradeTalk && request != null) {
-					// O jogador pediu algo de presente: se o mob aceitou (na fala ou com action gift), entrega o pedido
-					boolean yes = "gift".equals(wanted) || PtTrade.offersSomething(reply.say())
-							|| PtTrade.accepted(reply.say(), false);
-					if (yes && !"attack".equals(wanted) && !"flee".equals(wanted)) {
-						List<ItemCatalog.MatchedItem> m = toMatched(List.of(request.item()));
-						if (!m.isEmpty()) {
-							giftItem = m.get(0).item();
-							giftCount = m.get(0).count();
-						}
-						MobMindMod.LOGGER.info("[MobMind] pedido de presente aceito ({}) → action gift", request.item());
-						wanted = "gift";
+				// Fork pt-BR: a própria IA decide (campo deal) se dá um presente, propõe uma troca ou nada.
+				// Nada de adivinhar pela fala: o mod só confere se o item existe e se o mob pode dá-lo.
+				Deal deal = reply.deal();
+				if (deal != null) {
+					Item give = resolveDealItem(deal.give());
+					Item get = resolveDealItem(deal.get());
+					if (give == null || !BehaviorActions.canGive(mob, give)) {
+						MobMindMod.LOGGER.info("[MobMind] deal ignorado: o mob não tem \"{}\"", deal.give());
+					} else if (get == null) {
+						MobMindMod.LOGGER.info("[MobMind] IA decidiu dar de presente: {} {}", deal.giveCount(), deal.give());
+						wanted = "attack".equals(wanted) ? "attack" : "gift";
+						if ("flee".equals(reply.action())) fleeAfterGift = true;
+						giftItem = give;
+						giftCount = deal.giveCount();
 						giftRequested = true;
-						GIFT_REQUESTS.remove(key);
-					} else if (request.repliesLeft() <= 1) {
-						GIFT_REQUESTS.remove(key);
 					} else {
-						GIFT_REQUESTS.put(key, new GiftRequest(request.item(), request.repliesLeft() - 1));
+						MobMindMod.LOGGER.info("[MobMind] IA decidiu trocar: dá {} {} por {} {}",
+								deal.giveCount(), deal.give(), deal.getCount(), deal.get());
+						dealBarter = new Barter(
+								List.of(new ItemCatalog.MatchedItem(get, BuiltInRegistries.ITEM.getKey(get).getPath(), deal.getCount())),
+								List.of(new ItemCatalog.MatchedItem(give, BuiltInRegistries.ITEM.getKey(give).getPath(), deal.giveCount())));
+						if ("gift".equals(wanted)) wanted = "none";
 					}
 				}
-				if (!tradeTalk && giftItem == null) {
-					PtTrade.Item offered = PtTrade.offeredItem(reply.say());
-					if (offered != null) {
-						List<ItemCatalog.MatchedItem> m = toMatched(List.of(offered));
-						if (!m.isEmpty()) {
-							giftItem = m.get(0).item();
-							giftCount = m.get(0).count();
-						}
-					}
-					if ((offered != null || PtTrade.offersSomething(reply.say()))
-							&& ("none".equals(wanted) || "stay".equals(wanted))) {
-						MobMindMod.LOGGER.info("[MobMind] fala oferece presente ({}) → action gift", offered);
-						wanted = "gift";
-					}
+				if ("gift".equals(wanted) && !giftRequested
+						&& MobMindState.friendship(mob, player.getUUID()) < 50) {
+					// action gift sem deal = presente aleatório: só para quem já é amigo
+					MobMindMod.LOGGER.info("[MobMind] presente sem deal ignorado: amizade < 50");
+					wanted = "none";
 				}
-			}
-			if (isPortugueseUi(player.getUUID()) && "gift".equals(wanted) && !giftRequested
-					&& MobMindState.friendship(mob, player.getUUID()) < 50) {
-				// Fork pt-BR: presente por conta própria só para quem já é amigo (modelos pequenos
-				// distribuem presente à toa, o que tira o valor do presente e vira fonte de itens grátis)
-				MobMindMod.LOGGER.info("[MobMind] presente espontâneo ignorado: amizade < 50");
-				wanted = "none";
-				giftItem = null;
 			}
 			action = BehaviorActions.apply(mob, player, wanted, giftItem, giftCount);
+			if (fleeAfterGift && "gift".equals(action)) {
+				// cedeu com medo: entrega e sai correndo
+				BehaviorActions.apply(mob, player, "flee");
+			}
 		}
 		Bargain bargain = reply.bargain();
 		Barter ptBarter = null;
 		if (applyActions && isPortugueseUi(player.getUUID())) {
-			// Fork pt-BR: os itens da troca vêm da frase do jogador; a IA só decide se aceita.
-			// (modelos pequenos confundem bargain/barter: aceitavam "1 diamante por 15 ferros" como pechincha)
-			String proposalKey = mob.getUUID() + ":" + player.getUUID();
-			PtTrade.Proposal prop = currentProposal(player, mob, lastUserText(mob.getUUID(), player.getUUID()));
-			if (prop != null) {
-				boolean modelYes = reply.barter() != null || (bargain != null && bargain.agree());
-				if (PtTrade.accepted(reply.say(), modelYes)) {
-					List<ItemCatalog.MatchedItem> gives = toMatched(prop.gives());
-					List<ItemCatalog.MatchedItem> takes = toMatched(prop.takes());
-					if (!gives.isEmpty() && !takes.isEmpty()) {
-						ptBarter = new Barter(gives, takes);
-						bargain = null; // não é pechincha de preço: não mexe na tela de trocas do aldeão
-						PENDING_PROPOSALS.remove(proposalKey);
-					}
-				} else {
-					bargain = null; // recusou a proposta: também não vira pechincha
-				}
+			// Fork pt-BR: a troca vem do deal que a IA escolheu (ver acima), não da frase do jogador
+			if (dealBarter != null) {
+				ptBarter = dealBarter;
+				bargain = null; // não é pechincha de preço: não mexe na tela de trocas do aldeão
 			}
 			// Pechincha de preço só se o jogador pediu desconto (o modelo pequeno inventava pechinchas)
 			if (bargain != null && !PtTrade.asksDiscount(lastUserText(mob.getUUID(), player.getUUID()))) {
@@ -2500,7 +2467,7 @@ public final class MobAiService {
 		// 免费赠送（"送你XX"/"给你XX"）不需要玩家给东西，直接给；
 		// 砍价场景（bargain不为null）或交易场景（玩家说"X换Y"）不记录任何承诺，回赠由barter系统处理
 		String lastUserMsg = lastUserText(mob.getUUID(), player.getUUID());
-		if (applyActions && bargain == null) {
+		if (applyActions && bargain == null && !isPortugueseUi(player.getUUID())) {
 			PromisedItems promisedResult = extractPromisedItems(reply.say(), lastUserMsg, isEnglishUi(player.getUUID()));
 			List<ItemCatalog.MatchedItem> promised = promisedResult.items;
 
@@ -2884,9 +2851,6 @@ public final class MobAiService {
 						+ " [" + getEnglishItemName(o.getResult()) + "]");
 			}
 		}
-		PtTrade.Proposal tradeProp = currentProposal(player, mob, userText);
-		PtTrade.Item playerGift = tradeProp == null ? PtTrade.playerOffers(userText) : null;
-		PtTrade.Item giftReq = tradeProp == null && playerGift == null ? noteGiftRequest(mob, player, userText) : null;
 		String knownName = com.mobmind.state.MobMemory.knownName(mob.getUUID(), playerId);
 		String situation = PromptPt.situation(new PromptPt.Situation(
 				knownName != null ? knownName : player.getGameProfile().name(), isFemaleSkin(player), friendship, player.isCreative(),
@@ -2894,20 +2858,7 @@ public final class MobAiService {
 				com.mobmind.util.WorldSensePt.describe(mob, player) + villageFameLine(mob, playerId),
 				holding, mob.getTarget() == player,
 				grudges, creativeTaunt, offers))
-				+ (tradeProp != null
-						? "- Proposta de troca do jogador: " + describePt(tradeProp)
-								+ ". Se aceitar, diga \"fechado\"; se não, diga \"não\" ou faça outra oferta.\n"
-						: "")
-				+ (playerGift != null
-						? "- O jogador quer TE DAR de presente: " + playerGift.count() + " "
-								+ com.mobmind.util.ItemNamesPt.ptName(playerGift.id())
-								+ ". Ele vai jogar o item perto de você. Agradeça do seu jeito; não dê nada em troca.\n"
-						: "")
-				+ (giftReq != null
-						? "- O jogador te pede de presente (sem troca): " + giftReq.count() + " "
-								+ com.mobmind.util.ItemNamesPt.ptName(giftReq.id())
-								+ ". Se quiser dar, action gift e diga \"toma\"; se não, diga \"não\".\n"
-						: "");
+				+ giveableLinePt(mob) + activeDealLinePt(mob, playerId);
 
 		List<OpenAiClient.ChatMessage> messages = new ArrayList<>();
 		messages.add(new OpenAiClient.ChatMessage("system", system));
@@ -2951,6 +2902,54 @@ public final class MobAiService {
 			return asked;
 		}
 		return pending != null ? pending.item() : null;
+	}
+
+	private static final Map<String, Long> LAST_THREAT = new ConcurrentHashMap<>();
+
+	/** Fork pt-BR: ameaça fica na memória do mob e corre pela vila (no máximo uma vez por minuto). */
+	private static void noteThreat(Mob mob, ServerPlayer player) {
+		String key = mob.getUUID() + ":" + player.getUUID();
+		long now = System.currentTimeMillis();
+		Long last = LAST_THREAT.put(key, now);
+		if (last != null && now - last < 60_000) return;
+		MobMindMod.LOGGER.info("[MobMind] {} ameaçou {}", player.getGameProfile().name(), mob.getType().getDescription().getString());
+		com.mobmind.state.MobMemory.add(mob.getUUID(), player.getUUID(), "Ele me ameaçou de morte", MobMindState.gameDay(mob));
+		com.mobmind.behavior.VillageReputation.spread(mob, player.getUUID(), -6, "ameaçou");
+	}
+
+	/** Fork pt-BR: "- Você pode dar: Pão [bread], Trigo [wheat]..." (a IA escolhe o deal daqui). */
+	private static String giveableLinePt(Mob mob) {
+		try {
+			List<Item> items = BehaviorActions.giveableItems(mob);
+			if (items.isEmpty()) return "";
+			StringBuilder sb = new StringBuilder("- Você pode dar: ");
+			for (int i = 0; i < Math.min(items.size(), 10); i++) {
+				if (i > 0) sb.append(", ");
+				Item it = items.get(i);
+				sb.append(new net.minecraft.world.item.ItemStack(it).getHoverName().getString())
+						.append(" [").append(BuiltInRegistries.ITEM.getKey(it).getPath()).append(']');
+			}
+			return sb.append(".\n").toString();
+		} catch (Exception e) {
+			return "";
+		}
+	}
+
+	/** Fork pt-BR: troca combinada ainda não paga, para a IA não refazer nem esquecer o acordo. */
+	private static String activeDealLinePt(Mob mob, java.util.UUID playerId) {
+		MobMindState.BarterDeal deal = MobMindState.getBarterDeal(mob.getUUID());
+		if (deal == null || !deal.playerId().equals(playerId)) return "";
+		return "- Troca combinada (esperando ele pagar): ele te entrega " + reqsPt(deal.gives())
+				+ "; aí você entrega " + reqsPt(deal.takes()) + " (automático).\n";
+	}
+
+	private static String reqsPt(List<MobMindState.BarterDeal.ItemRequirement> reqs) {
+		StringBuilder sb = new StringBuilder();
+		for (var r : reqs) {
+			if (sb.length() > 0) sb.append(" + ");
+			sb.append(r.count()).append(' ').append(new net.minecraft.world.item.ItemStack(r.item()).getHoverName().getString());
+		}
+		return sb.toString();
 	}
 
 	/** Fork pt-BR: "- Fama dele na vila: bem visto (média 52/100 entre 6 vizinhos)." ou vazio fora de vila. */
@@ -3084,7 +3083,7 @@ public final class MobAiService {
 				say = cleanReplyText(say);
 				if (say.isEmpty()) say = "……";
 				return new ParsedReply(say, mood, BehaviorActions.isValid(action) ? action : "none", delta,
-						parseBargain(o), parseBarter(o));
+						parseBargain(o), parseBarter(o), parseDeal(o));
 			}
 		} catch (Exception e) {
 			MobMindMod.LOGGER.debug("[MobMind] 回复解析失败，尝试提取台词: {}", e.getMessage());
@@ -3121,12 +3120,53 @@ public final class MobAiService {
 		// 移除英文friendship变化描述
 		t = t.replaceAll("(?i)friendship\\s*(change|delta|point)?\\s*[加减增减:：\\-+]\\s*-?\\d+", "");
 		// 移除action动作指令残留
-		t = t.replaceAll("(?i)action\\s*[:：=]\\s*(none|calm|follow|stay|flee|gift|attack)", "");
+		t = t.replaceAll("(?i)action\\s*[:：=]\\s*(none|calm|follow|stay|flee|gift|attack|help)", "");
 		// 清理多余标点和空白
 		t = t.replaceAll("[，。！？、；,\\.!\\?;\\s]+$", "");
 		t = t.replaceAll("^[，。！？、；,\\.!\\?;\\s]+", "");
 		t = t.trim();
 		return t;
+	}
+
+	private static Deal parseDeal(JsonObject o) {
+		try {
+			if (!o.has("deal") || !o.get("deal").isJsonObject()) return null;
+			JsonObject d = o.getAsJsonObject("deal");
+			String give = d.has("give") && !d.get("give").isJsonNull() ? d.get("give").getAsString().trim() : "";
+			if (give.isEmpty()) return null;
+			int giveCount = d.has("give_count") ? d.get("give_count").getAsInt() : 1;
+			String get = d.has("get") && !d.get("get").isJsonNull() ? d.get("get").getAsString().trim() : "";
+			int getCount = d.has("get_count") ? d.get("get_count").getAsInt() : 1;
+			return new Deal(give, Math.max(1, Math.min(64, giveCount)), get, Math.max(1, Math.min(64, getCount)));
+		} catch (Exception e) {
+			return null;
+		}
+	}
+
+	/**
+	 * Fork pt-BR: nome de item que a IA escreveu no deal → item do jogo.
+	 * Aceita o id em inglês ("bread", "iron_ingot", "iron ingot", "minecraft:bread") ou o nome em português.
+	 */
+	private static Item resolveDealItem(String name) {
+		if (name == null) return null;
+		String n = name.strip().toLowerCase(java.util.Locale.ROOT);
+		if (n.isEmpty() || n.equals("none") || n.equals("nada") || n.equals("null")) return null;
+		String path = n.replaceAll("^minecraft:", "").replaceAll("[\\s-]+", "_");
+		for (String cand : new String[]{path, path.replaceAll("e?s$", "")}) {
+			try {
+				Item item = BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse("minecraft:" + cand));
+				if (item != null && item != net.minecraft.world.item.Items.AIR) return item;
+			} catch (Exception ignored) {}
+		}
+		if (n.equals("iron") || n.equals("gold") || n.equals("copper") || n.equals("netherite")) {
+			return resolveDealItem(n + "_ingot");
+		}
+		List<PtTrade.Item> pt = PtTrade.findItems(n);
+		if (!pt.isEmpty()) {
+			List<ItemCatalog.MatchedItem> m = toMatched(List.of(new PtTrade.Item(pt.get(0).id(), 1)));
+			if (!m.isEmpty()) return m.get(0).item();
+		}
+		return null;
 	}
 
 	private static Bargain parseBargain(JsonObject o) {

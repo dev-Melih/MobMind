@@ -191,7 +191,7 @@ public final class OpenAiClient {
 		JsonObject action = new JsonObject();
 		action.addProperty("type", "string");
 		JsonArray actions = new JsonArray();
-		for (String a : new String[]{"none", "calm", "follow", "stay", "flee", "gift", "attack"}) actions.add(a);
+		for (String a : new String[]{"none", "calm", "follow", "stay", "flee", "gift", "attack", "help"}) actions.add(a);
 		action.add("enum", actions);
 		JsonObject friendship = new JsonObject();
 		friendship.addProperty("type", "integer");
@@ -208,6 +208,25 @@ public final class OpenAiClient {
 		props.add("friendship", friendship);
 		props.add("bargain", anyObj);
 		if (!compactPt) props.add("barter", anyObj);
+		if (compactPt) {
+			// Fork pt-BR: a própria IA diz o que dá e o que pede em troca (sem adivinhar pela fala)
+			JsonObject integer = new JsonObject();
+			integer.addProperty("type", "integer");
+			JsonObject dealProps = new JsonObject();
+			dealProps.add("give", str);
+			dealProps.add("give_count", integer);
+			dealProps.add("get", str);
+			dealProps.add("get_count", integer);
+			JsonObject deal = new JsonObject();
+			deal.addProperty("type", "object");
+			deal.add("properties", dealProps);
+			JsonArray dealReq = new JsonArray();
+			dealReq.add("give");
+			dealReq.add("give_count");
+			deal.add("required", dealReq);
+			deal.addProperty("additionalProperties", false);
+			props.add("deal", deal);
+		}
 
 		JsonObject schema = new JsonObject();
 		schema.addProperty("type", "object");

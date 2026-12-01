@@ -1,5 +1,22 @@
 # MobMind Changelog
 
+## [fork pt-BR] A IA decide presentes e trocas; ameaças têm consequência
+
+### Mudado
+- **Presente ou troca: quem decide é a IA**, não mais palavras-chave na fala. A resposta ganhou o campo
+  `deal`: `{"give":"bread","give_count":10}` (presente) ou com `"get":"emerald","get_count":1` (troca).
+  O mod só confere se o item existe e se o mob pode dá-lo (lista "Você pode dar" no pedido: presentes
+  típicos, inventário e lista de vendas). Corrige "me dá 20 pães nesse diamante" virar presente de 4 pães
+  e "me vende 10 pães a uma esmeralda" ser aceito sem criar a troca.
+- Troca combinada e ainda não paga aparece no pedido, para o mob não esquecer nem refazer o acordo.
+- Presente decidido pela IA: até 16 itens (antes 4–6), com o mesmo intervalo de 3 minutos.
+
+### Adicionado
+- **Ameaças**: ação `help` — aldeões chamam os golens de ferro da vila (até 4); outros mobs chamam o
+  bando do mesmo tipo. A IA escolhe como reagir pela coragem e índole: ceder com medo (presente e
+  foge), fugir, chamar ajuda ou atacar. Aldeão que "ataca" chama o golem (antes não acontecia nada).
+- Ameaça fica na memória do mob ("Ele me ameaçou de morte") e corre pela vila (fama −).
+
 ## [fork pt-BR] Itens em português na fala e uma voz para cada mob
 
 ### Adicionado

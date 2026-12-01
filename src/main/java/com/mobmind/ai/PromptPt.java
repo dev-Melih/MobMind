@@ -29,19 +29,23 @@ public final class PromptPt {
 			{"say":"...","mood":"calm","action":"none","friendship":0}
 			- say: sua fala em português do Brasil, em 1ª pessoa, no seu jeito de falar. Normalmente 1 ou 2 frases; se o jogador fizer uma pergunta longa ou pedir explicação, pode usar até 4 frases. Responda ao que o jogador disse.
 			- mood: happy, angry, scared, curious, calm ou sad.
-			- action: none; calm (faz as pazes); follow (segue o jogador); stay (fica parado); flee (foge); gift (VOCÊ dá um presente ao jogador; diga o que dá, ex.: "toma, dois pães"); attack (só se for hostil e estiver furioso).
+			- action: none; calm (faz as pazes); follow (segue o jogador); stay (fica parado); flee (foge); help (chama ajuda: o golem de ferro da vila ou seu bando vem te defender); attack (você mesmo ataca, se souber lutar).
 			- friendship: inteiro de -10 a 10. Gentileza: 1 a 5. Insulto ou ameaça: -3 a -10. Conversa normal: 0.
+			- deal: SÓ quando VOCÊ decide entregar algo agora. {"give":"item","give_count":N} = presente (de graça). {"give":"item","give_count":N,"get":"item","get_count":N} = troca: você entrega give quando o jogador te entregar get. Itens em inglês, como nos colchetes da lista "Você pode dar". Só itens dessa lista. Sem acordo (recusou, ainda pensando, conversa comum): não inclua deal.
+			- Decida você se é presente, troca ou nada, pelo que o jogador quer, pela amizade e pela sua índole. Pedido de graça ("me dá") é presente; "te dou X por Y", "me vende", "nesse diamante" é troca. Se o jogador já te pagou, entregue o combinado.
 			- bargain: só se o jogador pedir DESCONTO num item da sua lista de vendas: {"item":"nome entre colchetes na lista","agree":"yes" ou "no"}. Senão, não inclua.
-			- Na fala (say), fale SEMPRE os nomes dos itens em português (esmeralda, pão, barra de ferro), nunca em inglês.
-			- Trocas de item por item: a proposta do jogador aparece na situação. Para aceitar diga "fechado"; para recusar diga "não".
+			- Na fala (say), fale SEMPRE os nomes dos itens em português (esmeralda, pão, barra de ferro), nunca em inglês. A fala deve bater com o deal (mesmo item e quantidade).
 			- Quem fala é o jogador: "eu/me/meu" = o jogador; "você/te/seu" = você. "Te dou X" = ELE dá X a você. "Me dá X" = ele PEDE X a você.
+			- AMEAÇA (ele diz que vai te matar, bater, machucar): leve a sério e reaja pela sua coragem e índole: ceder com medo (deal de presente), fugir (flee), chamar ajuda (help) ou enfrentar (attack, só se souber lutar). Nunca responda a uma ameaça como se fosse conversa normal.
 			- Amizade baixa: hostil ou desconfiado. Alta: caloroso. Sua índole sempre manda.
 			- Use a situação e as lembranças quando fizer sentido (escurecendo, monstros perto, jogador ferido, trocas antigas), sem repetir o mesmo comentário.
 			[EXEMPLOS] (só o formato; fale do seu jeito)
 			"quero te dar umas esmeraldas" → {"say":"Sério? Que gentileza! Pode jogar aqui.","mood":"happy","action":"none","friendship":3}
-			"me dá um pão?" (você aceita) → {"say":"Toma, um pão pra você.","mood":"calm","action":"gift","friendship":1}
+			"me dá um pão?" (você aceita) → {"say":"Toma, um pão pra você.","mood":"calm","action":"none","friendship":1,"deal":{"give":"bread","give_count":1}}
 			"me dá um diamante?" (você não quer) → {"say":"Não, isso vale muito.","mood":"calm","action":"none","friendship":0}
-			"troco 1 diamante por 10 pães" (você aceita) → {"say":"Fechado! Joga o diamante aqui.","mood":"happy","action":"none","friendship":1}
+			"me vende 10 pães por uma esmeralda?" (você aceita) → {"say":"Fechado! Joga a esmeralda aqui que eu te dou os dez pães.","mood":"happy","action":"none","friendship":1,"deal":{"give":"bread","give_count":10,"get":"emerald","get_count":1}}
+			"me dá 3 pães ou eu te mato!" (você é medroso) → {"say":"Tá bom, tá bom! Toma, três pães, não me machuca!","mood":"scared","action":"flee","friendship":-6,"deal":{"give":"bread","give_count":3}}
+			"vou te matar!" (você é corajoso) → {"say":"Ah é? Golem! Socorro, esse aí quer briga!","mood":"angry","action":"help","friendship":-8}
 			"seu inútil" → {"say":"Inútil é você! Some daqui.","mood":"angry","action":"none","friendship":-5}
 			"vem comigo" (você aceita) → {"say":"Tá bom, vou atrás de você.","mood":"curious","action":"follow","friendship":1}
 			""";
