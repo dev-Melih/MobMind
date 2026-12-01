@@ -54,8 +54,7 @@ public final class PtTrade {
 		a("lapis_lazuli", "lapis", "lapis lazuli", "lapis-lazuli");
 		a("quartz", "quartzo");
 		a("amethyst_shard", "ametista");
-		// "punches"/"pains": o reconhecimento (detecção automática de idioma) às vezes ouve "pães" em inglês
-		a("bread", "pao", "paes", "punch", "punches", "pains");
+		a("bread", "pao", "paes");
 		a("apple", "maca");
 		a("golden_apple", "maca dourada", "maca de ouro");
 		a("carrot", "cenoura");
@@ -142,6 +141,35 @@ public final class PtTrade {
 		a("snowball", "bola de neve");
 		a("ink_sac", "bolsa de tinta");
 		a("nether_wart", "fungo do nether", "verruga do nether");
+
+		// --- Camada 1: nomes em inglês de todos os itens acima ---
+		// O reconhecimento detecta o idioma sozinho e às vezes escreve a palavra em inglês.
+		for (String id : new java.util.LinkedHashSet<>(ALIASES.values())) {
+			String en = id.replace("minecraft:", "").replace('_', ' ');
+			ALIASES.putIfAbsent(norm(en), id);
+		}
+		en("iron_ingot", "iron");
+		en("gold_ingot", "gold");
+		en("copper_ingot", "copper");
+		en("netherite_ingot", "netherite");
+		en("ender_pearl", "pearl");
+		en("cooked_beef", "steak");
+		en("white_wool", "wool");
+		en("lapis_lazuli", "lapis");
+		en("melon_slice", "melon");
+
+		// --- Camada 3: erros de transcrição conhecidos que não se parecem com a palavra ---
+		// (a camada 2, tolerância a erros pequenos, está em findItems)
+		misheard("bread", "punch", "punches", "pains");
+	}
+
+	private static void en(String id, String... names) {
+		for (String n : names) ALIASES.putIfAbsent(norm(n), "minecraft:" + id);
+	}
+
+	/** Erros de reconhecimento observados em testes reais (ex.: "pães" → "punches") */
+	private static void misheard(String id, String... heard) {
+		for (String n : heard) ALIASES.putIfAbsent(norm(n), "minecraft:" + id);
 	}
 
 	/** minúsculas, sem acentos, espaços simples */
@@ -280,10 +308,82 @@ public final class PtTrade {
 				hits.add(new Hit(mm.start(), ALIASES.get(key), countBefore(p, mm.start())));
 			}
 		}
+		// --- Camada 2: tolerância a erros pequenos de transcrição ("diamantis", "esmeraudas") ---
+		// Só para palavras de 4+ letras que vêm logo depois de uma quantidade ("3 esmeraudas"),
+		// e nunca para palavras comuns do português.
+		Matcher wm = Pattern.compile("(?<=\\s)[a-z]{4,}(?=\\s)").matcher(p);
+		while (wm.find()) {
+			boolean free = true;
+			for (int i = wm.start(); i < wm.end(); i++) if (used[i]) { free = false; break; }
+			if (!free) continue;
+			String w = wm.group();
+			if (COMMON_WORDS.contains(w) || !hasQuantityBefore(p, wm.start())) continue;
+			String id = fuzzyItem(w);
+			if (id == null) continue;
+			for (int i = wm.start(); i < wm.end(); i++) used[i] = true;
+			hits.add(new Hit(wm.start(), id, countBefore(p, wm.start())));
+		}
 		hits.sort(Comparator.comparingInt(Hit::pos));
 		List<Item> out = new ArrayList<>();
 		for (Hit h : hits) out.add(new Item(h.id(), Math.max(1, Math.min(64, h.count()))));
 		return out;
+	}
+
+	/** Palavras comuns que nunca devem ser lidas como item, mesmo parecidas ("seja" ~ "sela") */
+	private static final java.util.Set<String> COMMON_WORDS = java.util.Set.of(
+			"seja", "pode", "para", "pela", "pelo", "mais", "cara", "casa", "vida", "dele", "dela", "isso", "esse",
+			"essa", "isto", "tudo", "nada", "onde", "quer", "quero", "sera", "mesmo", "como", "voce", "agora", "entao",
+			"aqui", "porque", "tipo", "coisa", "coisas", "comida", "troca", "trocar", "troco", "fome", "amigo", "amiga",
+			"vezes", "dias", "horas", "anos", "blocos", "bloco", "itens", "item", "unidades", "unidade", "pacotes",
+			"vale", "valem", "custa", "custam", "preco", "barras", "lingotes", "pedacos", "fatias", "baldes");
+
+	/** Há uma quantidade (número ou "um", "dez"...) logo antes da posição? */
+	private static boolean hasQuantityBefore(String p, int pos) {
+		String[] before = p.substring(0, pos).trim().split(" ");
+		int i = before.length - 1;
+		while (i >= 0 && FILLER.matcher(before[i]).matches()) i--;
+		return i >= 0 && (before[i].matches("\\d{1,3}") || NUMBERS.containsKey(before[i]));
+	}
+
+	/** Item de nome de uma palavra mais parecido (distância de edição 1, ou 2 para palavras de 7+ letras) */
+	static String fuzzyItem(String w) {
+		int maxDist = w.length() >= 7 ? 2 : 1;
+		String best = null;
+		int bestDist = Integer.MAX_VALUE;
+		boolean tie = false;
+		for (Map.Entry<String, String> e : ALIASES.entrySet()) {
+			String key = e.getKey();
+			if (key.contains(" ") || key.length() < 4) continue;
+			for (String form : new String[]{key, key + "s", key + "es"}) {
+				int d = distance(w, form);
+				if (d <= maxDist && d < bestDist) {
+					bestDist = d;
+					best = e.getValue();
+					tie = false;
+				} else if (d <= maxDist && d == bestDist && !e.getValue().equals(best)) {
+					tie = true;
+				}
+			}
+		}
+		return tie ? null : best; // empate entre itens diferentes = ambíguo, não arrisca
+	}
+
+	/** Distância de edição (Damerau-Levenshtein restrita) */
+	static int distance(String a, String b) {
+		if (Math.abs(a.length() - b.length()) > 2) return 99;
+		int[][] d = new int[a.length() + 1][b.length() + 1];
+		for (int i = 0; i <= a.length(); i++) d[i][0] = i;
+		for (int j = 0; j <= b.length(); j++) d[0][j] = j;
+		for (int i = 1; i <= a.length(); i++) {
+			for (int j = 1; j <= b.length(); j++) {
+				int cost = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+				d[i][j] = Math.min(Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1), d[i - 1][j - 1] + cost);
+				if (i > 1 && j > 1 && a.charAt(i - 1) == b.charAt(j - 2) && a.charAt(i - 2) == b.charAt(j - 1)) {
+					d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+				}
+			}
+		}
+		return d[a.length()][b.length()];
 	}
 
 	/** Número logo antes do item, pulando "de", "meu", "seus"... ("15 barras de ferro", "uma duzia de ovos") */

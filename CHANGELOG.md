@@ -1,5 +1,14 @@
 # MobMind Changelog
 
+## [fork pt-BR] Cancelar gravação e reconhecimento de itens mais robusto
+
+### Adicionado
+- **Shift (agachar) cancela a gravação** em andamento, sem enviar. O HUD mostra "V envia, Shift cancela".
+- Reconhecimento de itens em três camadas, para todos os itens (substitui o remendo só do pão):
+  1. nomes em inglês de todos os itens ("diamonds", "iron sword"), porque o reconhecimento às vezes troca de idioma no meio da frase;
+  2. tolerância a erros pequenos ("esmeraudas", "diamantis"), só depois de uma quantidade e nunca para palavras comuns;
+  3. lista separada de erros conhecidos que não se parecem com a palavra ("punches" → pão).
+
 ## [fork pt-BR] Terceiro teste: trocas confiáveis
 
 ### Corrigido

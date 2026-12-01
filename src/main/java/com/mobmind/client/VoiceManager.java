@@ -65,6 +65,20 @@ public final class VoiceManager {
 			}
 	}
 
+	/**
+	 * Fork pt-BR: apertar o botão de agachar (Shift, ou a tecla configurada) durante a gravação
+	 * cancela o áudio sem enviar. Chamado a cada tick do cliente.
+	 */
+	public static void checkCancel(Minecraft mc) {
+		if (state != State.RECORDING || mc.options == null) return;
+		if (!mc.options.keyShift.isDown()) return;
+		capture.stop(); // descarta o áudio
+		state = State.IDLE;
+		holdStarted = false;
+		status(Component.translatable("status.mobmind.recording_cancelled").getString(), 2000);
+		com.mobmind.MobMindMod.LOGGER.info("[MobMind][voz] gravação cancelada pelo jogador");
+	}
+
 	/** 按住说话：按住时开始录音，只在 IDLE 状态触发 */
 	public static void holdStart(Minecraft mc) {
 		if (holdStarted) return;

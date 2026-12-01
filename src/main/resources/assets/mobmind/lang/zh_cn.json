@@ -1,11 +1,9 @@
 {
   "modmenu.nameTranslation.mobmind": "生物心智",
   "modmenu.descriptionTranslation.mobmind": "为 Minecraft 生物赋予独立 AI 人格：语音对话、好感度、行为影响。",
-
   "key.mobmind.mic": "MobMind：V 切换录音 / Ctrl+V 按住说话",
   "key.mobmind.talk": "MobMind：与生物对话（文字）",
   "key.mobmind.config": "MobMind：设置界面（Ctrl+K）",
-
   "gui.mobmind.config.title": "MobMind 设置",
   "gui.mobmind.config.section.api": "大模型 API（支持本地 Ollama / 云端）",
   "gui.mobmind.config.section.local": "本地语音引擎 sherpa-onnx",
@@ -42,13 +40,11 @@
   "gui.mobmind.config.button.save": "保存",
   "gui.mobmind.config.button.cancel": "取消",
   "gui.mobmind.config.mic.default": "系统默认",
-
   "gui.mobmind.config.status.sttReady": "§a识别引擎就绪",
   "gui.mobmind.config.status.sttNotReady": "§c识别引擎未就绪",
   "gui.mobmind.config.status.ttsReady": "§a合成引擎就绪 (%s, %s音色)",
   "gui.mobmind.config.status.ttsNotReady": "§c合成引擎未就绪",
-
-  "hud.mobmind.recording": "● 录音中 (按 V 发送)",
+  "hud.mobmind.recording": "● 录音中 (V 发送，Shift 取消)",
   "hud.mobmind.transcribing": "◌ 识别中…",
   "hud.mobmind.you": "你",
   "hud.mobmind.action": "动作",
@@ -58,14 +54,12 @@
   "status.mobmind.not_clear": "没有听清，请再说一次",
   "status.mobmind.mic_error": "麦克风启动失败: %s",
   "status.mobmind.stt_error": "语音识别失败: %s",
-
   "status.mobmind.api_not_set": "未配置 API 密钥，按 Ctrl+K 打开设置界面填写。",
   "status.mobmind.api_not_set_fallback": "未配置 API 密钥，生物只会离线敷衍回应，无法真正砍价/交易。按 Ctrl+K 打开设置填入密钥后生效。",
   "status.mobmind.api_busy": "AI 服务繁忙，请稍后再试。",
   "status.mobmind.api_error": "AI 调用失败: %s",
   "status.mobmind.voice_disabled": "语音输入已在设置中禁用，可按 Y 使用文字对话",
   "status.mobmind.stt_not_configured": "未配置语音识别：按 Ctrl+K 打开设置，填写 sherpa-onnx 目录或 API 密钥",
-
   "status.mobmind.recall.cooldown": "§e[MobMind] 召唤冷却中，请稍等 %s 秒",
   "status.mobmind.recall.none": "§e[MobMind] 目前没有可召唤的友好生物",
   "status.mobmind.recall.set": "§a[MobMind] 已设置默认召唤数量为 %s，本次召唤 %s 只友好生物",
@@ -75,7 +69,6 @@
   "status.mobmind.dismiss.none": "§e[MobMind] 没有需要送回的友好生物",
   "status.mobmind.dismiss.success": "§a[MobMind] 已送回 %s 只友好生物",
   "status.mobmind.dismiss.success_crossdim": "§a[MobMind] 已送回 %s 只友好生物（其中 %s 只返回其他维度）",
-
   "item.mobmind.friend_selector": "朋友选择器",
   "item.mobmind.friend_selector.tooltip.1": "§7右键友好生物选中/取消选中",
   "item.mobmind.friend_selector.tooltip.2": "§7选中的生物会发光提示",
@@ -84,8 +77,8 @@
   "item.mobmind.friend_selector.selected": "§a已选中 %s（共 %s 个）",
   "item.mobmind.friend_selector.deselected": "§e已取消选中 %s",
   "item.mobmind.friend_selector.full": "§c最多只能选中 %s 个朋友",
-
   "gui.mobmind.talk.title": "与 %s 对话",
   "gui.mobmind.talk.input": "对话内容",
-  "gui.mobmind.talk.hint": "输入想说的话，回车发送…"
+  "gui.mobmind.talk.hint": "输入想说的话，回车发送…",
+  "status.mobmind.recording_cancelled": "已取消录音"
 }

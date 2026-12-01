@@ -75,6 +75,8 @@ public class MobMindClient implements ClientModInitializer {
 				ClientPlayNetworking.send(new MobPackets.DismissFriendsPayload());
 			}
 			prevDismissDown = xDown;
+			// Fork pt-BR: agachar (Shift) cancela a gravação em andamento
+			VoiceManager.checkCancel(mc);
 			// Ctrl+V 按住持续录音，松开发送
 			if (micKey.isDown() && ctrl) {
 				VoiceManager.holdStart(mc);
