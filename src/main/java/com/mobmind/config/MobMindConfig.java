@@ -33,8 +33,8 @@ public class MobMindConfig {
 	public String ttsVoice = "alloy";
 	/** 采样温度 */
 	public double temperature = 0.8;
-	/** 最大输出 token */
-	public int maxTokens = 2048;
+	/** 最大输出 token（回复是一行 JSON，300 足够；值越大，模型跑偏时浪费的时间越多） */
+	public int maxTokens = 300;
 	/** 语音识别语言代码，如 zh / en / ja */
 	public String sttLanguage = "zh";
 	/** 是否启用语音输入 */
@@ -84,6 +84,35 @@ public class MobMindConfig {
 	public int recallCount = 2;
 	/** Ctrl+Z 召唤时是否包含村民 */
 	public boolean recallVillagers = true;
+
+	// ---------- Desempenho (PCs fracos / IA local) ----------
+
+	/** Tamanho do contexto do Ollama (num_ctx). Menor = menos RAM e mais rápido. */
+	public int ollamaContextSize = 4096;
+	/** Quanto tempo o Ollama mantém o modelo carregado na memória (ex.: "30m", "24h"; "-1m" = para sempre). */
+	public String ollamaKeepAlive = "30m";
+	/** Pedidos simultâneos à IA. 0 = automático (1 para IA local, 3 para nuvem). */
+	public int maxParallelRequests = 0;
+	/** Quantos mobs respondem a uma mensagem do chat. 0 = automático (1 para IA local, 3 para nuvem). */
+	public int chatResponders = 0;
+	/** Quantas mensagens anteriores da conversa vão para a IA (cada troca = 2 mensagens). */
+	public int historyMessages = 8;
+	/** Eventos automáticos (levar dano, presentes, plantações...) usam a IA? Desligar alivia PCs fracos. */
+	public boolean autoEventsUseAi = true;
+	/** Segundos que uma fala do jogador espera na fila antes de desistir. */
+	public int playerWaitSeconds = 60;
+
+	/** Pedidos simultâneos efetivos. */
+	public int effectiveParallelRequests() {
+		if (maxParallelRequests > 0) return maxParallelRequests;
+		return isLocalEndpoint() ? 1 : 3;
+	}
+
+	/** Quantos mobs respondem a uma mensagem do chat, efetivo. */
+	public int effectiveChatResponders() {
+		if (chatResponders > 0) return chatResponders;
+		return isLocalEndpoint() ? 1 : 3;
+	}
 
 	public static MobMindConfig get() {
 		return INSTANCE;

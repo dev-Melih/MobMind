@@ -53,7 +53,10 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class MobAiService {
 	/** 对话历史保留多少条（user+assistant 各算一条，即10轮对话） */
-	private static final int MEMORY_LIMIT = 40;
+	/** Limite de histórico enviado à IA: vem da configuração (historyMessages), mínimo 2 */
+	private static int memoryLimit() {
+		return Math.max(2, MobMindConfig.get().historyMessages);
+	}
 	private static final Map<UUID, Long> LAST_REQUEST = new ConcurrentHashMap<>();
 	private static final Map<UUID, Long> LAST_HURT_REACT = new ConcurrentHashMap<>();
 	private static final Map<UUID, Long> LAST_HELP_CRY = new ConcurrentHashMap<>();
@@ -131,7 +134,8 @@ public final class MobAiService {
 		if (nearby.isEmpty()) return;
 		// 优先对最近的 1-3 只生物回应，防止刷屏
 		nearby.sort(java.util.Comparator.comparingDouble(m -> m.distanceToSqr(player)));
-		int count = Math.min(3, nearby.size());
+		// IA local: por padrão só o mob mais próximo responde (cada resposta extra custa uma chamada inteira)
+		int count = Math.min(Math.max(1, MobMindConfig.get().effectiveChatResponders()), nearby.size());
 		String langHint = isEnglish(text) ? t("请用英文回复。", "Please reply in English.", playerId) : "";
 		String heard = isEnglishUi(playerId)
 				? "(You hear player " + player.getGameProfile().name() + " say: \"" + text + "\". You are nearby. Respond in character. " + langHint + ")"
@@ -142,7 +146,7 @@ public final class MobAiService {
 			Long last = LAST_REQUEST.get(mob.getUUID());
 			if (last != null && now - last < 2000) continue;
 			LAST_REQUEST.put(mob.getUUID(), now);
-			respond(player, mob, heard, true);
+			respond(player, mob, heard, true, true);
 		}
 	}
 
@@ -348,7 +352,7 @@ public final class MobAiService {
 		if (isEnglish(text)) {
 			text += t("（请用英文回复）", "(Please reply in English)", playerId);
 		}
-		respond(player, mob, text, true);
+		respond(player, mob, text, true, true);
 
 		// 玩家跟傻子村民说话：附近其他村民会插话劝阻（30秒冷却，避免刷屏）
 		if (isNitwit(mob)) {
@@ -2165,7 +2169,16 @@ public final class MobAiService {
 	private record ParsedReply(String say, String mood, String action, int friendshipDelta,
 							   Bargain bargain, Barter barter) {}
 
+	/** Evento automático (prioridade baixa): descartado se a IA estiver ocupada. */
 	private static void respond(ServerPlayer player, Mob mob, String userText, boolean applyActions) {
+		respond(player, mob, userText, applyActions, false);
+	}
+
+	/**
+	 * @param fromPlayer true quando o jogador falou com o mob (voz ou chat): espera na fila com prioridade.
+	 *                   false para eventos automáticos: só roda se houver vaga e ninguém esperando.
+	 */
+	private static void respond(ServerPlayer player, Mob mob, String userText, boolean applyActions, boolean fromPlayer) {
 		MobMindConfig cfg = MobMindConfig.get();
 		Personality persona = MobMindState.personalityOf(mob);
 		MinecraftServer server = player.level().getServer();
@@ -2184,12 +2197,40 @@ public final class MobAiService {
 			}
 			return;
 		}
-		if (!MobMindExecutor.tryAcquireApiSlot()) {
-			sendSystem(player, net.minecraft.network.chat.Component.translatable("status.mobmind.api_busy"));
-			return;
+		if (!fromPlayer) {
+			// Evento automático: desligado na configuração, ou IA ocupada → descarta em silêncio
+			if (!cfg.autoEventsUseAi) {
+				MobMindMod.LOGGER.debug("[MobMind] Auto event skipped (autoEventsUseAi=false)");
+				return;
+			}
+			if (!MobMindExecutor.tryAcquireApiSlot()) {
+				MobMindMod.LOGGER.debug("[MobMind] Auto event skipped: AI busy (active={}, waiting={})",
+						MobMindExecutor.activeCalls(), MobMindExecutor.playersWaiting());
+				return;
+			}
 		}
 
 		MobMindExecutor.runAsync(() -> {
+			if (fromPlayer) {
+				// Fala do jogador: espera na fila com prioridade sobre eventos automáticos
+				boolean got;
+				long waitStart = System.currentTimeMillis();
+				try {
+					got = MobMindExecutor.acquirePlayerSlot(cfg.playerWaitSeconds);
+				} catch (InterruptedException ie) {
+					Thread.currentThread().interrupt();
+					return;
+				}
+				if (!got) {
+					server.execute(() -> sendSystem(player,
+							net.minecraft.network.chat.Component.translatable("status.mobmind.api_busy")));
+					return;
+				}
+				long waited = System.currentTimeMillis() - waitStart;
+				if (waited > 500) {
+					MobMindMod.LOGGER.info("[MobMind] Player request waited {}ms in queue", waited);
+				}
+			}
 			try {
 				long t0 = System.currentTimeMillis();
 				List<OpenAiClient.ChatMessage> messages = buildMessages(persona, mob, player, userText);
@@ -2556,7 +2597,7 @@ public final class MobAiService {
 		messages.add(new OpenAiClient.ChatMessage("system", system));
 		// 从 MobMindState 读取持久化的对话历史（重启游戏后生物仍记得之前的对话）
 		List<MobMindState.ConversationEntry> history = MobMindState.getRecentConversationHistory(
-				mob.getUUID(), player.getUUID(), MEMORY_LIMIT);
+				mob.getUUID(), player.getUUID(), memoryLimit());
 		if (history != null) {
 			for (MobMindState.ConversationEntry entry : history) {
 				messages.add(new OpenAiClient.ChatMessage(entry.role(), entry.content()));
@@ -2575,7 +2616,7 @@ public final class MobAiService {
 			return;
 		}
 		MobMindState.recordConversation(entityId, playerId, role, content);
-		MobMindState.trimConversationHistory(entityId, playerId, MEMORY_LIMIT);
+		MobMindState.trimConversationHistory(entityId, playerId, memoryLimit());
 	}
 
 	private static final Map<String, String> PENDING = new ConcurrentHashMap<>();

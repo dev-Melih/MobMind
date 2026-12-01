@@ -1,5 +1,19 @@
 # MobMind Changelog
 
+## [fork pt-BR] Otimização 1 — fila com prioridade e limites
+
+### Alterado
+- **Fila com prioridade**: falas do jogador (voz/chat) esperam na fila (até `playerWaitSeconds`) e têm preferência; eventos automáticos só rodam se houver vaga livre e ninguém esperando, senão são descartados em silêncio (antes: até 3 chamadas em paralelo e "IA ocupada" para o jogador).
+- **Pedidos simultâneos**: `maxParallelRequests` (0 = automático: 1 para IA local, 3 para nuvem).
+- **Respostas no chat**: `chatResponders` (0 = automático: 1 mob para IA local, 3 para nuvem; antes sempre até 3).
+- **Histórico enviado à IA**: `historyMessages` = 8 (antes 40 mensagens fixas).
+- **Contexto do Ollama**: `ollamaContextSize` = 4096 (antes 8192 fixo); `ollamaKeepAlive` configurável.
+- **maxTokens** padrão 300 (antes 2048).
+- **Eventos automáticos sem IA**: `autoEventsUseAi` = false desliga as reações automáticas para PCs fracos.
+
+### Adicionado
+- Linha `[MobMind][perf]` no log a cada resposta do Ollama: tempo de carregamento, tokens lidos e gerados e velocidade de cada etapa.
+
 ## 1.2.5
 
 ### Added

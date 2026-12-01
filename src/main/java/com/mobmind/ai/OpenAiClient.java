@@ -54,13 +54,14 @@ public final class OpenAiClient {
 		// 关键：禁用思考模式，否则 qwen3/gemma4 等模型会把 token 全用在 reasoning 上导致 content 为空
 		body.addProperty("think", false);
 		// 模型加载后在内存中保持30分钟，避免 Ollama 默认5分钟空闲后卸载导致下次请求冷启动（"时好时坏"主因）
-		body.addProperty("keep_alive", "30m");
+		body.addProperty("keep_alive", cfg.ollamaKeepAlive == null || cfg.ollamaKeepAlive.isBlank() ? "30m" : cfg.ollamaKeepAlive);
 
 		// Ollama 原生 options：比 max_tokens 更底层，num_predict 限制生成长度，num_ctx 上下文窗口
 		JsonObject options = new JsonObject();
 		options.addProperty("temperature", cfg.temperature);
 		options.addProperty("num_predict", cfg.maxTokens);
-		options.addProperty("num_ctx", 8192);
+		// Contexto menor = menos RAM e menos trabalho por pedido (padrão 4096; o original era 8192)
+		options.addProperty("num_ctx", Math.max(1024, cfg.ollamaContextSize));
 		body.add("options", options);
 
 		JsonArray arr = new JsonArray();
@@ -126,6 +127,8 @@ public final class OpenAiClient {
 		JsonObject msg = json.getAsJsonObject("message");
 		String content = msg.has("content") && !msg.get("content").isJsonNull() ? msg.get("content").getAsString() : "";
 
+		logOllamaMetrics(json, dt);
+
 		// done_reason: "stop"=正常结束, "length"=达到num_predict上限被截断
 		String doneReason = json.has("done_reason") && !json.get("done_reason").isJsonNull() ? json.get("done_reason").getAsString() : "";
 
@@ -146,6 +149,38 @@ public final class OpenAiClient {
 		content = stripThinkTags(content);
 
 		return content;
+	}
+
+	/**
+	 * Registra no log onde o tempo foi gasto, a partir dos campos que o Ollama devolve:
+	 * - leitura do pedido (prompt_eval): quantos tokens o modelo leu e a velocidade
+	 * - geração (eval): quantos tokens escreveu e a velocidade
+	 * - carregamento (load): tempo para carregar o modelo na memória (alto = modelo foi descarregado)
+	 * Tokens lidos baixos em pedidos seguidos ao mesmo mob indicam que o cache do Ollama funcionou.
+	 */
+	private static void logOllamaMetrics(JsonObject json, long totalMs) {
+		try {
+			long promptTokens = longField(json, "prompt_eval_count");
+			long promptNs = longField(json, "prompt_eval_duration");
+			long genTokens = longField(json, "eval_count");
+			long genNs = longField(json, "eval_duration");
+			long loadNs = longField(json, "load_duration");
+			MobMindMod.LOGGER.info("[MobMind][perf] total={}ms | load={}ms | leitura: {} tokens em {}ms ({} t/s) | geracao: {} tokens em {}ms ({} t/s)",
+					totalMs, loadNs / 1_000_000,
+					promptTokens, promptNs / 1_000_000, rate(promptTokens, promptNs),
+					genTokens, genNs / 1_000_000, rate(genTokens, genNs));
+		} catch (Exception ignored) {
+			// métricas são só informativas
+		}
+	}
+
+	private static long longField(JsonObject json, String key) {
+		return json.has(key) && !json.get(key).isJsonNull() ? json.get(key).getAsLong() : 0L;
+	}
+
+	private static String rate(long tokens, long nanos) {
+		if (tokens <= 0 || nanos <= 0) return "-";
+		return String.format(java.util.Locale.ROOT, "%.1f", tokens / (nanos / 1_000_000_000.0));
 	}
 
 	/** 移除思考模型可能残留的 &lt;think&gt;...&lt;/think&gt; 标签内容 */
