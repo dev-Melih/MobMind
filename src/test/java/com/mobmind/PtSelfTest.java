@@ -70,11 +70,30 @@ public final class PtSelfTest {
 	private static void deliveries() {
 		UUID mob = UUID.randomUUID(), player = UUID.randomUUID();
 		check(Deliveries.describePt(mob, player).contains("ele te deu nada; você deu nada"), "sem entregas");
-		Deliveries.received(mob, player, "Pão", 1);
-		Deliveries.received(mob, player, "Pão", 3);
+		Deliveries.received(mob, player, "minecraft:bread", "Pão", 1);
+		Deliveries.received(mob, player, "minecraft:bread", "Pão", 3);
 		Deliveries.given(mob, player, "Batata", 1);
 		String line = Deliveries.describePt(mob, player);
 		check(line.contains("ele te deu 4 Pão") && line.contains("você deu 1 Batata"), "soma entregas: " + line);
 		check(Deliveries.describePt(UUID.randomUUID(), player).contains("nada"), "outro mob não vê");
+
+		// crédito: pagamento adiantado conta; tudo ou nada; não usa duas vezes
+		check(Deliveries.credit(mob, player, "minecraft:bread") == 4, "crédito de 4 pães");
+		check(!Deliveries.takeCredit(mob, player, java.util.Map.of("minecraft:bread", 2, "minecraft:carrot", 1)),
+				"falta cenoura: não paga nada");
+		check(Deliveries.credit(mob, player, "minecraft:bread") == 4, "nada usado quando falta item");
+		check(Deliveries.takeCredit(mob, player, java.util.Map.of("minecraft:bread", 3)), "paga 3 pães");
+		check(Deliveries.credit(mob, player, "minecraft:bread") == 1, "sobra 1 pão");
+		check(!Deliveries.takeCredit(mob, player, java.util.Map.of("minecraft:bread", 2)), "não paga de novo com o mesmo pão");
+		// item sem chave (equipamento etc.) não vira crédito
+		Deliveries.received(mob, player, null, "Espada", 1);
+		check(Deliveries.credit(mob, player, null) == 0, "sem chave, sem crédito");
+		// o que o mob deu nunca é crédito do jogador
+		check(Deliveries.credit(mob, player, "Batata") == 0, "entrega do mob não é crédito");
+
+		// nota da última resposta vale uma vez só
+		Deliveries.note(mob, player, "o presente não saiu");
+		check("o presente não saiu".equals(Deliveries.takeNote(mob, player)), "lê a nota");
+		check(Deliveries.takeNote(mob, player) == null, "nota some depois de lida");
 	}
 }

@@ -1,5 +1,27 @@
 # MobMind Changelog
 
+## [fork pt-BR] Etapa 2: trocas e presentes conferidos pelo mod, com livro de entregas
+
+### Mudado
+- **TradeService**: a IA decide (campo `deal`); o mod confere e SEMPRE avisa quando não acontece
+  (chat para o jogador + "Resultado da sua última resposta" na próxima fala do mob):
+  item existe e o mob tem; a fala cita os itens; troca só de conversa com o jogador; valor justo;
+  presente não paga troca; intervalo entre presentes.
+- **Valor dos itens** (`ItemValues`): preço da lista de vendas do próprio mob, senão uma tabela
+  (esmeralda = 1), senão a raridade. Troca recusada se o mob der muito mais do que recebe
+  (tolerância: 1,5× para estranhos, 2,5× amigos, 4× melhores amigos). Presente limitado pelo valor
+  (≈2 pães para estranhos, 1 esmeralda para amigos, 3 para melhores amigos; com medo, cede até 1,5).
+- **Pagamento pelo livro de entregas** (`Deliveries`): o que o jogador entregou e não foi usado é
+  crédito. A troca se completa quando há crédito, inclusive o que foi entregue ANTES de combinar
+  (pagamento adiantado). Um caminho só para completar trocas (antes eram três cópias), sem a
+  contagem do inventário do mob.
+- **Troca por mob e jogador** (antes, por mob: um segundo jogador apagava a troca do primeiro).
+- Com troca em aberto, o jogador ainda pode dar outros presentes, e o mob ainda pode dar presentes
+  que não sejam da troca.
+- Item diferente do combinado não é mais "golpe" (só a poção errada é).
+- A regra "se o jogador já te pagou, entregue o combinado" saiu do pedido: a entrega é automática.
+  A linha da troca mostra quanto já foi pago.
+
 ## [fork pt-BR] Etapa 1: cada conversa carrega o próprio texto; acontecimentos em português
 
 ### Corrigido

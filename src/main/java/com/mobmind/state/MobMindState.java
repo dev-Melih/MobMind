@@ -257,38 +257,57 @@ public final class MobMindState {
 
 	// ---------- 以物易物约定 ----------
 
-	/** 一笔待交付的以物易物约定（玩家扔 gives 列表里的物品，生物回赠 takes 列表） */
-	public record BarterDeal(UUID playerId, java.util.List<ItemRequirement> gives,
+	/**
+	 * Uma troca combinada e ainda não paga: o jogador entrega {@code gives}, o mob devolve {@code takes}.
+	 * Fork pt-BR: guardada por mob E jogador (antes, por mob: um segundo jogador apagava a troca do primeiro).
+	 */
+	public record BarterDeal(UUID mobId, UUID playerId, java.util.List<ItemRequirement> gives,
 							 java.util.List<ItemRequirement> takes, long expireGameTime) {
 		public record ItemRequirement(net.minecraft.world.item.Item item, int count,
 									  net.minecraft.core.Holder<net.minecraft.world.item.alchemy.Potion> potion) {}
 	}
 
-	private static final Map<UUID, BarterDeal> BARTER_DEALS = new ConcurrentHashMap<>();
+	private static final Map<String, BarterDeal> BARTER_DEALS = new ConcurrentHashMap<>();
 
-	public static void setBarterDeal(Mob mob, BarterDeal deal) {
-		BARTER_DEALS.put(mob.getUUID(), deal);
+	private static String dealKey(UUID mobId, UUID playerId) {
+		return mobId + ":" + playerId;
+	}
+
+	public static void setBarterDeal(BarterDeal deal) {
+		BARTER_DEALS.put(dealKey(deal.mobId(), deal.playerId()), deal);
 	}
 
 	public static boolean barterDealsEmpty() {
 		return BARTER_DEALS.isEmpty();
 	}
 
-	public static java.util.Iterator<Map.Entry<UUID, BarterDeal>> barterDealEntries() {
-		return BARTER_DEALS.entrySet().iterator();
+	/** Todas as trocas em aberto (para conferir pagamento e validade a cada segundo). */
+	public static java.util.Iterator<BarterDeal> barterDeals() {
+		return BARTER_DEALS.values().iterator();
 	}
 
-	public static void clearBarterDeal(UUID entityId) {
-		BARTER_DEALS.remove(entityId);
+	public static void clearBarterDeal(UUID mobId, UUID playerId) {
+		BARTER_DEALS.remove(dealKey(mobId, playerId));
+	}
+
+	/** Remove todas as trocas deste mob (morreu, foi enganado...). */
+	public static void clearBarterDeals(UUID mobId) {
+		String prefix = mobId + ":";
+		BARTER_DEALS.keySet().removeIf(k -> k.startsWith(prefix));
 	}
 
 	public static boolean hasActiveBarterDeal(Mob mob, UUID playerId) {
-		BarterDeal deal = BARTER_DEALS.get(mob.getUUID());
-		return deal != null && deal.playerId().equals(playerId);
+		return BARTER_DEALS.containsKey(dealKey(mob.getUUID(), playerId));
 	}
 
-	public static BarterDeal getBarterDeal(UUID entityId) {
-		return BARTER_DEALS.get(entityId);
+	public static boolean hasAnyBarterDeal(UUID mobId) {
+		String prefix = mobId + ":";
+		for (String k : BARTER_DEALS.keySet()) if (k.startsWith(prefix)) return true;
+		return false;
+	}
+
+	public static BarterDeal getBarterDeal(UUID mobId, UUID playerId) {
+		return BARTER_DEALS.get(dealKey(mobId, playerId));
 	}
 
 	// ---------- 生物承诺赠送（信守承诺机制） ----------

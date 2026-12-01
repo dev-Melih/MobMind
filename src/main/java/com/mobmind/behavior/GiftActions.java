@@ -127,7 +127,10 @@ public final class GiftActions {
 				Mob mob = findNearbyGiftRecipient(level, ie, player, gameTime);
 				if (mob == null) continue;
 				if (player.distanceTo(mob) > GIVE_REACH) continue;
-				if (MobMindState.hasActiveBarterDeal(mob, player.getUUID())) continue;
+				// (fork pt-BR: com troca em aberto o item de outro tipo ainda pode ser presente; o livro de
+				// entregas registra tudo e só o combinado paga a troca)
+				if (MobMindState.hasActiveBarterDeal(mob, player.getUUID())
+						&& !MobMindState.isPlayerPortuguese(player.getUUID())) continue;
 
 				Long last = LAST_GIFT_REACT.get(mob.getUUID());
 				if (last != null && now - last < COOLDOWN_MS) continue;
@@ -417,7 +420,9 @@ public final class GiftActions {
 	}
 
 	private static void confirmReceived(Mob mob, ServerPlayer player, String itemName, int count, net.minecraft.world.item.Item item) {
-		com.mobmind.state.Deliveries.received(mob.getUUID(), player.getUUID(), itemName, count);
+		// conta como pagamento de troca (crédito) quando se sabe o item
+		com.mobmind.state.Deliveries.received(mob.getUUID(), player.getUUID(),
+				item == null ? null : BarterActions.ledgerKey(new ItemStack(item)), itemName, count);
 		VillageReputation.spread(mob, player.getUUID(), 8, "deu um presente para");
 		if (!MobMindState.isPlayerPortuguese(player.getUUID())) return;
 		// Promessa cumprida ("vou te trazer 10 trigos" e depois trouxe): lembrança e amizade extra

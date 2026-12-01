@@ -94,51 +94,43 @@ public class BarterActions {
 		}
 	}
 
-	// ---------- 以物易物 ----------
+	// ---------- 以物易物（trocas combinadas） ----------
+	//
+	// Fork pt-BR: o pagamento é conferido pelo livro de entregas (Deliveries), não pelo que o mob
+	// tem na mão/inventário. Assim: (1) há um caminho só para completar uma troca (antes eram três
+	// cópias); (2) cada jogador tem a sua troca; (3) item entregue antes de a troca ser combinada
+	// conta como pagamento; (4) item que o mob já tinha não conta.
 
-	/** 生物刚捡起一个掉落物时，立即尝试完成以物易物约定 */
-	public static void onMobPickedUp(Mob mob, ItemEntity itemEntity) {
+	/** Chave do item no livro de entregas: id, mais o tipo de poção quando houver. */
+	public static String ledgerKey(ItemStack stack) {
+		if (stack == null || stack.isEmpty()) return null;
+		String key = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+		PotionContents pc = stack.get(DataComponents.POTION_CONTENTS);
+		if (pc != null && pc.potion().isPresent()) {
+			key += "#" + net.minecraft.core.registries.BuiltInRegistries.POTION.getKey(pc.potion().get().value());
+		}
+		return key;
+	}
+
+	public static String ledgerKey(MobMindState.BarterDeal.ItemRequirement req) {
+		String key = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(req.item()).toString();
+		if (req.potion() != null) {
+			key += "#" + net.minecraft.core.registries.BuiltInRegistries.POTION.getKey(req.potion().value());
+		}
+		return key;
+	}
+
+	/**
+	 * O mob pegou do chão um item jogado por um jogador (pegada normal do jogo).
+	 * @param picked quantos itens ele realmente pegou
+	 */
+	public static void onMobPickedUp(Mob mob, ItemEntity itemEntity, ItemStack pickedStack, int picked) {
 		try {
+			if (picked <= 0 || pickedStack == null || pickedStack.isEmpty()) return;
 			if (!(itemEntity.getOwner() instanceof ServerPlayer player)) return;
-			UUID entityId = mob.getUUID();
-			ServerLevel level = (ServerLevel) mob.level();
-			long now = level.getLevelData().getGameTime();
-			UUID playerId = player.getUUID();
-
-			// 只处理正式的以物易物约定（双向交易）
-			// GiftPromise（承诺）不在捡到物品时处理：
-			//   - 免费赠送不需要捡东西触发，在tick中自动发放
-			//   - 有条件承诺因不记录玩家需给的物品，无法验证支付，不应在捡拾时触发
-			MobMindState.BarterDeal deal = MobMindState.getBarterDeal(entityId);
-			if (deal != null && deal.playerId().equals(playerId) && mob.isAlive()) {
-				if (now <= deal.expireGameTime() && player.distanceTo(mob) <= 24) {
-					// 只需检查玩家是否已交付约定物品（生物已接收并在手持/背包中）
-					// 回赠物品（takes）由 rewardStack 凭空生成，不需要生物身上预先持有
-					boolean playerDelivered = hasEnoughInMob(mob, deal.gives());
-					MobMindMod.LOGGER.info("[MobMind] onMobPickedUp(deal) playerDelivered={} gives={} takes={}",
-							playerDelivered, describe(deal.gives()), describe(deal.takes()));
-					if (playerDelivered) {
-						// 扣除玩家给的物品（生物收下了），回赠物品凭空生成给玩家
-						consumeFromMob(mob, deal.gives());
-						MobMindState.clearBarterDeal(entityId);
-						MobMindState.clearGiftPromise(entityId);
-						MobMindState.clearOrder(mob);
-						MobMindState.adjustFriendship(mob, playerId, 20);
-		VillageReputation.spread(mob, playerId, 10, "fez uma troca honesta com");
-						MobMindState.calm(mob, playerId, now + 12000);
-						for (MobMindState.BarterDeal.ItemRequirement take : deal.takes()) {
-							ItemStack reward = rewardStack(take);
-							dropRewardToPlayer(level, player, mob, reward);
-						}
-						String giveDesc = describe(deal.gives());
-						String takeDesc = describe(deal.takes());
-						MobMindMod.LOGGER.info("[MobMind] Barter delivery (pickup triggered): {} ↔ {}", giveDesc, takeDesc);
-						MobAiService.notifyBarterCompleted(player, mob, giveDesc, takeDesc);
-					}
-				} else {
-					MobMindState.clearBarterDeal(entityId);
-				}
-			}
+			com.mobmind.state.Deliveries.received(mob.getUUID(), player.getUUID(), ledgerKey(pickedStack),
+					pickedStack.getHoverName().getString(), picked);
+			tryComplete(mob, player);
 		} catch (Exception ex) {
 			MobMindMod.LOGGER.warn("[MobMind] onMobPickedUp exception", ex);
 		}
@@ -150,13 +142,13 @@ public class BarterActions {
 			if (!(itemEntity.getOwner() instanceof ServerPlayer player)) return;
 			UUID entityId = mob.getUUID();
 			UUID playerId = player.getUUID();
-			MobMindState.BarterDeal deal = MobMindState.getBarterDeal(entityId);
-			if (deal == null || !deal.playerId().equals(playerId)) return;
+			MobMindState.BarterDeal deal = MobMindState.getBarterDeal(entityId, playerId);
+			if (deal == null) return;
 
 			ServerLevel level = (ServerLevel) mob.level();
 			long now = level.getLevelData().getGameTime();
 			if (now > deal.expireGameTime()) {
-				MobMindState.clearBarterDeal(entityId);
+				MobMindState.clearBarterDeal(entityId, playerId);
 				return;
 			}
 			if (player.distanceTo(mob) > 24) return;
@@ -165,6 +157,11 @@ public class BarterActions {
 			if (picked.isEmpty()) return;
 
 			CheatCheck cheat = detectCheat(picked, deal.gives());
+			// Fork pt-BR: item diferente do combinado não é golpe (o jogador pode estar só dando um
+			// presente); golpe é a poção errada no lugar da combinada
+			if (cheat.isCheat && MobMindState.isPlayerPortuguese(playerId) && !isPotionMismatch(picked, deal.gives())) {
+				return;
+			}
 			if (cheat.isCheat) {
 				MobMindMod.LOGGER.info("[MobMind] Player cheated! Agreed: {} actually threw: {}", describe(deal.gives()), cheat.actualDesc());
 				MobAiService.onPlayerCheatedBarter(mob, player, describe(deal.gives()), cheat.actualDesc());
@@ -174,18 +171,25 @@ public class BarterActions {
 		}
 	}
 
+	private static boolean isPotionMismatch(ItemStack given, List<MobMindState.BarterDeal.ItemRequirement> expected) {
+		for (MobMindState.BarterDeal.ItemRequirement req : expected) {
+			if (given.is(req.item()) && req.potion() != null) return true;
+		}
+		return false;
+	}
+
 	/** 有活跃交易约定时，主动帮生物接收匹配的掉落物（模拟捡起），并检查交易是否完成。
 	 *  解决女巫等没有原版拾取AI的生物无法捡起交易物品的问题。 */
 	public static boolean tryAcceptBarterItem(Mob mob, ServerPlayer player, ItemStack stack, ItemEntity ie) {
 		try {
 			UUID entityId = mob.getUUID();
 			UUID playerId = player.getUUID();
-			MobMindState.BarterDeal deal = MobMindState.getBarterDeal(entityId);
-			if (deal == null || !deal.playerId().equals(playerId) || !mob.isAlive()) return false;
+			MobMindState.BarterDeal deal = MobMindState.getBarterDeal(entityId, playerId);
+			if (deal == null || !mob.isAlive()) return false;
 
 			long gameTime = mob.level().getLevelData().getGameTime();
 			if (gameTime > deal.expireGameTime() || player.distanceTo(mob) > 24) {
-				MobMindState.clearBarterDeal(entityId);
+				MobMindState.clearBarterDeal(entityId, playerId);
 				return false;
 			}
 
@@ -201,30 +205,26 @@ public class BarterActions {
 			}
 			if (!matches) return false;
 
-			// 将物品放入生物手持栏（模拟捡起）
+			// 将物品放入生物手持栏（模拟捡起）；mãos cheias: guarda no inventário ou só registra
 			ItemStack mainHand = mob.getItemInHand(InteractionHand.MAIN_HAND);
 			if (mainHand.isEmpty()) {
 				mob.setItemInHand(InteractionHand.MAIN_HAND, stack.copy());
 			} else if (mainHand.is(stack.getItem()) && mainHand.getCount() + stack.getCount() <= mainHand.getMaxStackSize()) {
 				mainHand.grow(stack.getCount());
-			} else {
-				ItemStack offHand = mob.getItemInHand(InteractionHand.OFF_HAND);
-				if (offHand.isEmpty()) {
-					mob.setItemInHand(InteractionHand.OFF_HAND, stack.copy());
-				} else if (offHand.is(stack.getItem()) && offHand.getCount() + stack.getCount() <= offHand.getMaxStackSize()) {
-					offHand.grow(stack.getCount());
-				} else {
-					return false; // 两只手都满了且无法堆叠
-				}
+			} else if (mob instanceof InventoryCarrier carrier) {
+				carrier.getInventory().addItem(stack.copy());
 			}
 
+			String name = stack.getHoverName().getString();
+			int count = stack.getCount();
+			String key = ledgerKey(stack);
 			mob.setPersistenceRequired();
 			ie.discard();
-			com.mobmind.state.Deliveries.received(mob.getUUID(), playerId, stack.getHoverName().getString(), stack.getCount());
+			com.mobmind.state.Deliveries.received(entityId, playerId, key, name, count);
 			MobMindMod.LOGGER.info("[MobMind] Barter item auto-accepted: {} received {}×{}",
-				mob.getType().getDescription().getString(), stack.getHoverName().getString(), stack.getCount());
+				mob.getType().getDescription().getString(), name, count);
 
-			tryCompleteBarter(mob, player, gameTime);
+			tryComplete(mob, player);
 			return true;
 		} catch (Exception ex) {
 			MobMindMod.LOGGER.warn("[MobMind] tryAcceptBarterItem exception", ex);
@@ -232,35 +232,40 @@ public class BarterActions {
 		}
 	}
 
-	/** 检查交易约定是否可以完成，如果可以则执行交付 */
-	private static boolean tryCompleteBarter(Mob mob, ServerPlayer player, long gameTime) {
+	/**
+	 * Único caminho para completar uma troca: se o jogador já entregou (agora ou antes) tudo o que
+	 * foi combinado, usa esse crédito, entrega a parte do mob e encerra a troca.
+	 * @return true se a troca foi concluída agora
+	 */
+	public static boolean tryComplete(Mob mob, ServerPlayer player) {
 		UUID entityId = mob.getUUID();
 		UUID playerId = player.getUUID();
-		MobMindState.BarterDeal deal = MobMindState.getBarterDeal(entityId);
-		if (deal == null || !deal.playerId().equals(playerId) || !mob.isAlive()) return false;
-		if (gameTime > deal.expireGameTime() || player.distanceTo(mob) > 24) {
-			MobMindState.clearBarterDeal(entityId);
+		MobMindState.BarterDeal deal = MobMindState.getBarterDeal(entityId, playerId);
+		if (deal == null || !mob.isAlive()) return false;
+		long gameTime = mob.level().getLevelData().getGameTime();
+		if (gameTime > deal.expireGameTime()) {
+			MobMindState.clearBarterDeal(entityId, playerId);
 			return false;
 		}
+		if (player.distanceTo(mob) > 24) return false;
 
-		// 只需检查玩家是否已交付约定物品（生物已接收并在手持/背包中）
-		// 回赠物品（takes）由 rewardStack 凭空生成，不需要生物身上预先持有
-		boolean playerDelivered = hasEnoughInMob(mob, deal.gives());
-		MobMindMod.LOGGER.info("[MobMind] tryCompleteBarter playerDelivered={}", playerDelivered);
-		if (!playerDelivered) return false;
+		Map<String, Integer> need = new java.util.LinkedHashMap<>();
+		for (MobMindState.BarterDeal.ItemRequirement req : deal.gives()) {
+			need.merge(ledgerKey(req), req.count(), Integer::sum);
+		}
+		if (!com.mobmind.state.Deliveries.takeCredit(entityId, playerId, need)) return false;
 
-		ServerLevel level = (ServerLevel) mob.level();
-		// 扣除玩家给的物品（生物收下了），回赠物品凭空生成给玩家
+		// pago: tira os itens do mob (o que ele tiver; o pagamento já foi conferido pelo livro)
 		consumeFromMob(mob, deal.gives());
-		MobMindState.clearBarterDeal(entityId);
+		MobMindState.clearBarterDeal(entityId, playerId);
 		MobMindState.clearGiftPromise(entityId);
 		MobMindState.clearOrder(mob);
 		MobMindState.adjustFriendship(mob, playerId, 20);
 		VillageReputation.spread(mob, playerId, 10, "fez uma troca honesta com");
 		MobMindState.calm(mob, playerId, gameTime + 12000);
+		ServerLevel level = (ServerLevel) mob.level();
 		for (MobMindState.BarterDeal.ItemRequirement take : deal.takes()) {
-			ItemStack reward = rewardStack(take);
-			dropRewardToPlayer(level, player, mob, reward);
+			dropRewardToPlayer(level, player, mob, rewardStack(take));
 		}
 		String giveDesc = describe(deal.gives());
 		String takeDesc = describe(deal.takes());
@@ -272,10 +277,9 @@ public class BarterActions {
 	/** 提供给GiftActions判断物品是否正在以物易物中（避免当礼物误处理） */
 	public static boolean isBarterItemForPlayer(ServerPlayer player, Item item) {
 		UUID pid = player.getUUID();
-		Iterator<Map.Entry<UUID, MobMindState.BarterDeal>> it = MobMindState.barterDealEntries();
+		Iterator<MobMindState.BarterDeal> it = MobMindState.barterDeals();
 		while (it.hasNext()) {
-			Map.Entry<UUID, MobMindState.BarterDeal> e = it.next();
-			MobMindState.BarterDeal deal = e.getValue();
+			MobMindState.BarterDeal deal = it.next();
 			if (!deal.playerId().equals(pid)) continue;
 			for (MobMindState.BarterDeal.ItemRequirement req : deal.gives()) {
 				if (req.item() == item) return true;
@@ -284,8 +288,12 @@ public class BarterActions {
 		return false;
 	}
 
-	/** 记录一笔约定：玩家需交付 gives，生物回赠 takes，10分钟有效 */
-	public static void createDeal(Mob mob, ServerPlayer player,
+	/**
+	 * Registra uma troca: o jogador entrega {@code gives}, o mob devolve {@code takes}; vale 10 minutos.
+	 * Se o jogador já tinha entregado o combinado (pagamento adiantado), a troca se completa na hora.
+	 * @return true se a troca já foi concluída
+	 */
+	public static boolean createDeal(Mob mob, ServerPlayer player,
 								  List<ItemCatalog.MatchedItem> gives, List<ItemCatalog.MatchedItem> takes) {
 		List<MobMindState.BarterDeal.ItemRequirement> giveReqs = toRequirements(gives);
 		List<MobMindState.BarterDeal.ItemRequirement> takeReqs = toRequirements(takes);
@@ -293,15 +301,17 @@ public class BarterActions {
 				describeMatched(gives), describeMatched(takes), describe(giveReqs), describe(takeReqs));
 		if (giveReqs.isEmpty() || takeReqs.isEmpty()) {
 			MobMindMod.LOGGER.warn("[MobMind] createDeal empty deal, skipping");
-			return;
+			return false;
 		}
 		long now = ((ServerLevel) mob.level()).getLevelData().getGameTime();
-		recordBaseline(mob, giveReqs);
-		MobMindState.setBarterDeal(mob, new MobMindState.BarterDeal(
-				player.getUUID(), giveReqs, takeReqs, now + 12000));
-		String giveDesc = describe(giveReqs);
-		String takeDesc = describe(takeReqs);
-		MobAiService.notifyBarterDealMade(player, mob, giveDesc, takeDesc);
+		MobMindState.setBarterDeal(new MobMindState.BarterDeal(
+				mob.getUUID(), player.getUUID(), giveReqs, takeReqs, now + 12000));
+		if (tryComplete(mob, player)) {
+			MobMindMod.LOGGER.info("[MobMind] Troca paga adiantado: concluída na hora");
+			return true;
+		}
+		MobAiService.notifyBarterDealMade(player, mob, describe(giveReqs), describe(takeReqs));
+		return false;
 	}
 
 	private static List<MobMindState.BarterDeal.ItemRequirement> toRequirements(List<ItemCatalog.MatchedItem> list) {
@@ -357,41 +367,19 @@ public class BarterActions {
 		long now = server.overworld().getLevelData().getGameTime();
 
 		if (!MobMindState.barterDealsEmpty()) {
-			Iterator<Map.Entry<UUID, MobMindState.BarterDeal>> it = MobMindState.barterDealEntries();
-			while (it.hasNext()) {
+			// confere pagamento (pegadas normais do jogo) e validade; uma lista à parte evita
+			// mexer no mapa enquanto ele é percorrido
+			List<MobMindState.BarterDeal> deals = new ArrayList<>();
+			MobMindState.barterDeals().forEachRemaining(deals::add);
+			for (MobMindState.BarterDeal deal : deals) {
 				try {
-					Map.Entry<UUID, MobMindState.BarterDeal> e = it.next();
-					MobMindState.BarterDeal deal = e.getValue();
-					Mob mob = findMob(server, e.getKey());
+					Mob mob = findMob(server, deal.mobId());
 					if (mob == null || !mob.isAlive() || now > deal.expireGameTime()) {
-						it.remove();
+						MobMindState.clearBarterDeal(deal.mobId(), deal.playerId());
 						continue;
 					}
 					ServerPlayer player = server.getPlayerList().getPlayer(deal.playerId());
-					if (player == null || player.distanceTo(mob) > 24) continue;
-					ServerLevel level = (ServerLevel) mob.level();
-					UUID playerId = player.getUUID();
-
-					boolean playerDelivered = hasEnoughInMob(mob, deal.gives());
-					if (!playerDelivered) continue;
-
-					// 扣除玩家给的物品（生物收下了），回赠物品凭空生成给玩家
-					consumeFromMob(mob, deal.gives());
-					it.remove();
-					MobMindState.clearGiftPromise(e.getKey());
-					MobMindState.clearOrder(mob);
-					MobMindState.adjustFriendship(mob, playerId, 20);
-		VillageReputation.spread(mob, playerId, 10, "fez uma troca honesta com");
-					MobMindState.calm(mob, playerId, now + 12000);
-					for (MobMindState.BarterDeal.ItemRequirement take : deal.takes()) {
-						ItemStack reward = rewardStack(take);
-						dropRewardToPlayer(level, player, mob, reward);
-					}
-
-					String giveDesc = describe(deal.gives());
-					String takeDesc = describe(deal.takes());
-					MobMindMod.LOGGER.info("[MobMind] Barter delivery (tick): {} ↔ {}", giveDesc, takeDesc);
-					MobAiService.notifyBarterCompleted(player, mob, giveDesc, takeDesc);
+					if (player != null) tryComplete(mob, player);
 				} catch (Exception ex) {
 					MobMindMod.LOGGER.warn("[MobMind] tickDeals exception", ex);
 				}
@@ -414,7 +402,7 @@ public class BarterActions {
 				UUID playerId = player.getUUID();
 
 				if (!promise.requiresPayment() && mob.getTarget() == null
-						&& MobMindState.getBarterDeal(pe.getKey()) == null) {
+						&& !MobMindState.hasAnyBarterDeal(pe.getKey())) {
 					promiseIt.remove();
 					MobMindState.adjustFriendship(mob, playerId, 10);
 					for (MobMindState.BarterDeal.ItemRequirement promised : promise.promisedItems()) {
@@ -442,54 +430,6 @@ public class BarterActions {
 		var expectedKey = net.minecraft.core.registries.BuiltInRegistries.POTION.getKey(req.potion().value());
 		var actualKey = net.minecraft.core.registries.BuiltInRegistries.POTION.getKey(actual.potion().get().value());
 		return expectedKey != null && expectedKey.equals(actualKey);
-	}
-
-	/**
-	 * Fork pt-BR: quanto de cada item da troca o mob JÁ tinha quando o acordo foi feito.
-	 * Antes, um aldeão que guardava um diamante de outra troca "recebia" o pagamento na hora
-	 * e entregava a recompensa sem o jogador dar nada.
-	 */
-	private static final Map<UUID, int[]> DEAL_BASELINE = new java.util.concurrent.ConcurrentHashMap<>();
-
-	private static int countInMob(Mob mob, MobMindState.BarterDeal.ItemRequirement req) {
-		int count = 0;
-		boolean needPotionCheck = req.potion() != null
-				&& (req.item() == Items.POTION || req.item() == Items.SPLASH_POTION || req.item() == Items.LINGERING_POTION);
-		for (InteractionHand hand : InteractionHand.values()) {
-			ItemStack stack = mob.getItemInHand(hand);
-			if (matchesRequirement(stack, req, needPotionCheck)) count += stack.getCount();
-		}
-		if (mob instanceof InventoryCarrier carrier) {
-			SimpleContainer inv = carrier.getInventory();
-			for (int i = 0; i < inv.getContainerSize(); i++) {
-				ItemStack stack = inv.getItem(i);
-				if (matchesRequirement(stack, req, needPotionCheck)) count += stack.getCount();
-			}
-		}
-		return count;
-	}
-
-	private static void recordBaseline(Mob mob, List<MobMindState.BarterDeal.ItemRequirement> reqs) {
-		int[] base = new int[reqs.size()];
-		for (int i = 0; i < reqs.size(); i++) base[i] = countInMob(mob, reqs.get(i));
-		DEAL_BASELINE.put(mob.getUUID(), base);
-	}
-
-	/** O mob recebeu, DEPOIS do acordo, pelo menos o combinado de cada item? */
-	private static boolean hasEnoughInMob(Mob mob, List<MobMindState.BarterDeal.ItemRequirement> reqs) {
-		int[] base = DEAL_BASELINE.get(mob.getUUID());
-		for (int i = 0; i < reqs.size(); i++) {
-			MobMindState.BarterDeal.ItemRequirement req = reqs.get(i);
-			int count = countInMob(mob, req);
-			int b = base != null && i < base.length ? base[i] : 0;
-			if (base != null && i < base.length && count < b) {
-				base[i] = count; // o mob gastou/perdeu itens que já tinha: ajusta a referência
-				b = count;
-			}
-			if (count - b < req.count()) return false;
-		}
-		DEAL_BASELINE.remove(mob.getUUID());
-		return true;
 	}
 
 	private static void consumeFromMob(Mob mob, List<MobMindState.BarterDeal.ItemRequirement> reqs) {

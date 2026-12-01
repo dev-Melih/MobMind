@@ -28,6 +28,7 @@ import java.util.UUID;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -244,8 +245,14 @@ public abstract class MobMixin extends LivingEntity {
 			}
 			// 欺骗检测：在物品被捡起前检查是否符合约定（物品类型/药水效果错误则发怒）
 			BarterActions.checkCheatOnPickup(self, itemEntity);
+			// Fork pt-BR: guarda o que havia no chão para saber, no fim, quanto o mob pegou de fato
+			mobmind$pickupBefore = itemEntity.getItem().copy();
 		}
 	}
+
+	/** Item jogado por um jogador, como estava antes de o mob pegar (null = nada a registrar). */
+	@Unique
+	private ItemStack mobmind$pickupBefore;
 
 	/** 生物捡起掉落物时，立即尝试完成以物易物约定 */
 	@Inject(method = "pickUpItem(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/item/ItemEntity;)V",
@@ -253,6 +260,10 @@ public abstract class MobMixin extends LivingEntity {
 	private void mobmind$onPickUpItem(net.minecraft.server.level.ServerLevel level,
 									  net.minecraft.world.entity.item.ItemEntity itemEntity, CallbackInfo ci) {
 		if (this.level().isClientSide()) return;
-		BarterActions.onMobPickedUp((Mob) (Object) this, itemEntity);
+		ItemStack before = mobmind$pickupBefore;
+		mobmind$pickupBefore = null;
+		if (before == null || before.isEmpty()) return;
+		int left = itemEntity.isRemoved() ? 0 : itemEntity.getItem().getCount();
+		BarterActions.onMobPickedUp((Mob) (Object) this, itemEntity, before, before.getCount() - left);
 	}
 }

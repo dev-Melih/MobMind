@@ -56,7 +56,9 @@ public final class BehaviorActions {
 			case "flee" -> MobMindState.setOrder(mob, MobMindState.OrderType.FLEE, player.getUUID(), now + 1200);
 			case "gift" -> {
 				// 如果当前有未完成的以物易物约定，不要直接送礼，等玩家交付后再按约定交换
-				if (MobMindState.hasActiveBarterDeal(mob, player.getUUID())) {
+				// (fork pt-BR: lá o TradeService já barra só os itens da troca em aberto)
+				if (MobMindState.hasActiveBarterDeal(mob, player.getUUID())
+						&& !MobMindState.isPlayerPortuguese(player.getUUID())) {
 					return "none";
 				}
 				ItemStack given = giveChosenGift(mob, player, giftItem, giftCount);
@@ -439,6 +441,12 @@ public final class BehaviorActions {
 	private static final long GIFT_COOLDOWN_MS = 180_000;
 	private static final java.util.Map<String, Long> LAST_MOB_GIFT = new java.util.concurrent.ConcurrentHashMap<>();
 
+	/** Fork pt-BR: este mob deu um presente a este jogador há menos de 3 minutos? */
+	public static boolean giftOnCooldown(Mob mob, Player player) {
+		Long last = LAST_MOB_GIFT.get(mob.getUUID() + ":" + player.getUUID());
+		return last != null && System.currentTimeMillis() - last < GIFT_COOLDOWN_MS;
+	}
+
 	/**
 	 * Escolhe o presente: o item que o mob disse que vai dar ("toma, 2 pães pra você"), se fizer
 	 * sentido para ele (está na lista de presentes deste tipo de mob ou no inventário dele);
@@ -448,7 +456,8 @@ public final class BehaviorActions {
 		RandomSource random = mob.getRandom();
 		if (wanted != null && wanted != Items.AIR) {
 			int asked = Math.max(1, count);
-			for (ItemStack c : giftCandidates(mob, random)) {
+			// mesma lista que giveableItems() mostra à IA (sorteio fixo por mob): o que foi oferecido existe
+			for (ItemStack c : giftCandidates(mob, RandomSource.create(mob.getUUID().getLeastSignificantBits()))) {
 				if (c.is(wanted)) {
 					int max = 16; // fork pt-BR: a IA decide a quantidade (limite de 16 por presente)
 					return new ItemStack(wanted, Math.min(asked, max));
@@ -585,7 +594,8 @@ public final class BehaviorActions {
 		long now = System.currentTimeMillis();
 		Long last = LAST_MOB_GIFT.get(key);
 		if (last != null && now - last < GIFT_COOLDOWN_MS) return null;
-		if (MobMindState.hasActiveBarterDeal(mob, player.getUUID())) return null;
+		if (MobMindState.hasActiveBarterDeal(mob, player.getUUID())
+				&& !MobMindState.isPlayerPortuguese(player.getUUID())) return null;
 		LAST_MOB_GIFT.put(key, now);
 		ItemStack gift = chooseGift(mob, wanted, count);
 		throwToPlayer(mob, player, gift);
