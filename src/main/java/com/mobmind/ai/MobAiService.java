@@ -730,9 +730,9 @@ public final class MobAiService {
 				? t("用蜂蜡保护你不再氧化", "protected you with wax from oxidizing", playerId)
 				: t("帮你除锈", "removed your rust", playerId);
 		MobMindState.adjustFriendship(mob, playerId, 8);
-		respond(player, mob, isEnglishUi(playerId)
+		respondEvent(player, mob, isEnglishUi(playerId)
 				? "(Player " + player.getGameProfile().name() + " just " + action + ". You feel much better. Express thanks in short mechanical phrases; you may mention tasks, buttons or rust)"
-				: "（玩家" + player.getGameProfile().name() + "刚刚" + action + "，你感到很受用。用机械短句风格表达感谢，可以提到任务、按钮或铜锈）", false);
+				: "（玩家" + player.getGameProfile().name() + "刚刚" + action + "，你感到很受用。用机械短句风格表达感谢，可以提到任务、按钮或铜锈）", EventsPt.copperGolemMaintained(player.getGameProfile().name(), waxed), false);
 	}
 
 	// ---------- 入口：铁傀儡被玩家用铁锭修复 ----------
@@ -1101,9 +1101,9 @@ public final class MobAiService {
 		if (player == null || !player.isAlive() || player.distanceTo(piglin) > 32) return;
 
 		MobMindState.adjustFriendship(piglin, playerId, 3);
-		respond(player, piglin, isEnglishUi(playerId)
+		respondEvent(player, piglin, isEnglishUi(playerId)
 				? "(You just accepted a gold ingot from player " + player.getGameProfile().name() + " and gave back the traded item. Respond to this trade in character)"
-				: "（你刚刚收下玩家" + player.getGameProfile().name() + "的金锭，并把交易得到的物品回赠给他。用符合你性格的方式回应这次交易）", false);
+				: "（你刚刚收下玩家" + player.getGameProfile().name() + "的金锭，并把交易得到的物品回赠给他。用符合你性格的方式回应这次交易）", EventsPt.piglinBarter(player.getGameProfile().name()), false);
 	}
 
 	// ---------- 入口：猪灵因玩家挖金块/开宝箱发怒 ----------
@@ -1189,7 +1189,7 @@ public final class MobAiService {
 			piglin.setTarget(player);
 		}
 
-		respond(player, piglin, t(prompt, prompt, playerId), false);
+		respondEvent(player, piglin, t(prompt, prompt, playerId), EventsPt.piglinAnger(player.getGameProfile().name(), type, targetName, isBrute), false);
 	}
 
 	// ---------- 入口：林地府邸/女巫小屋/海底废墟守卫 ----------
@@ -1248,7 +1248,7 @@ public final class MobAiService {
 				+ "You are a " + guardianName + ", the guardian of this place! Attack the thief! Cast spells / charge with your weapon! Roar in fury!)"
 				: "（入侵者" + player.getGameProfile().name() + "在你的" + placeName + "里" + actionDesc + "！你是" + guardianName + "，这里的守卫！攻击这个小偷！施法 / 挥武器冲上去！怒吼！）";
 
-		respond(player, guard, t(prompt, prompt, playerId), false);
+		respondEvent(player, guard, t(prompt, prompt, playerId), EventsPt.structureGuard(player.getGameProfile().name(), guardType, eventType == 1, targetName), false);
 	}
 
 	// ---------- 入口：玩家在村庄搞破坏，铁傀儡过来询问/警告 ----------
@@ -1329,7 +1329,7 @@ public final class MobAiService {
 			MobMindState.adjustFriendship(golem, playerId, -1);
 		}
 
-		respond(player, golem, t(prompt, prompt, playerId), false);
+		respondEvent(player, golem, t(prompt, prompt, playerId), EventsPt.golemInvestigate(player.getGameProfile().name(), EventsPt.golemWhat(targetName, isContainer, isJob, isVillageProp), willAttack, offenses >= 2), false);
 		MobMindState.recordGrudge(golem, playerId,
 				isContainer ? "翻村里的" + targetName : "破坏村里的" + targetName,
 				golem.level().getGameTime() + 12000);
@@ -1350,9 +1350,9 @@ public final class MobAiService {
 		MobMindState.adjustFriendship(dragon, playerId, -10);
 		long gameTime = dragon.level().getLevelData().getGameTime();
 		MobMindState.provoke(dragon, playerId, gameTime + 6000); // 激怒5分钟
-		respond(player, dragon, isEnglishUi(playerId)
+		respondEvent(player, dragon, isEnglishUi(playerId)
 				? "(Player " + player.getGameProfile().name() + " is destroying the End Crystal that heals you! You feel rage and agony. Roar or threaten him to stop in character)"
-				: "（玩家" + player.getGameProfile().name() + "正在破坏给你回血的末地水晶！你感到愤怒和痛苦，用符合你性格的方式怒吼或威胁他停下）", false);
+				: "（玩家" + player.getGameProfile().name() + "正在破坏给你回血的末地水晶！你感到愤怒和痛苦，用符合你性格的方式怒吼或威胁他停下）", EventsPt.endCrystalAttacked(player.getGameProfile().name()), false);
 	}
 
 	// ---------- 入口：末影龙被末地水晶复活 ----------
@@ -1380,9 +1380,9 @@ public final class MobAiService {
 		}
 		if (nearest == null) return;
 		java.util.UUID nearestId = nearest.getUUID();
-		respond(nearest, dragon, isEnglishUi(nearestId)
+		respondEvent(nearest, dragon, isEnglishUi(nearestId)
 				? "(You have just been resurrected by an End Crystal and returned to the End. Player " + nearest.getGameProfile().name() + " is nearby. Announce your return or warn the player in character)"
-				: "（你刚刚被末地水晶复活，重新降临末地。玩家" + nearest.getGameProfile().name() + "就在附近。用符合你性格的方式宣告你的归来或警告玩家）", false);
+				: "（你刚刚被末地水晶复活，重新降临末地。玩家" + nearest.getGameProfile().name() + "就在附近。用符合你性格的方式宣告你的归来或警告玩家）", EventsPt.dragonRespawned(nearest.getGameProfile().name()), false);
 	}
 
 	// ---------- 入口：末影人被箭射中后瞬移，嘲讽射箭玩家 ----------
@@ -1397,9 +1397,9 @@ public final class MobAiService {
 		if (last != null && now - last < 10000) return; // 10秒冷却
 		LAST_ENDERMAN_ARROW_TELEPORT.put(enderman.getUUID(), now);
 
-		respond(archer, enderman, isEnglishUi(playerId)
+		respondEvent(archer, enderman, isEnglishUi(playerId)
 				? "(You were struck by an arrow shot by " + archer.getGameProfile().name() + " and teleported away to dodge. You find this annoying and amusing. Taunt the player in your disjointed, echoing voice—mock their aim, boast about your teleportation, or threaten them telepathically. Keep it short and eerie.)"
-				: "（你被玩家" + archer.getGameProfile().name() + "射出的箭击中，瞬移躲开了。你觉得这既烦人又可笑。用你断续、回声般的声音嘲讽玩家——嘲笑他们的准头，吹嘘你的瞬移能力，或者用心灵感应威胁他们。语气简短而诡异。）", false);
+				: "（你被玩家" + archer.getGameProfile().name() + "射出的箭击中，瞬移躲开了。你觉得这既烦人又可笑。用你断续、回声般的声音嘲讽玩家——嘲笑他们的准头，吹嘘你的瞬移能力，或者用心灵感应威胁他们。语气简短而诡异。）", EventsPt.endermanArrow(archer.getGameProfile().name()), false);
 	}
 
 	// ---------- 入口：朋友关系且低血量时主动向玩家要食物 ----------
@@ -1563,16 +1563,42 @@ public final class MobAiService {
 			// 改回灰字系统消息：不让村民实际发声（太吵），只给玩家自己看到两条灰字嘀咕片段
 		// 不显示村民名字/职业——既然是"隐约听到"就不应该看清是谁
 			long gameTime = level.getGameTime();
-			String frag1 = pickWhisperFragment(v1, playerId, gameTime, en);
-			String frag2 = pickWhisperFragment(v2, playerId, gameTime, en);
-			String prefix = en ? "§7...someone " : "§7……有人";
-			String sep = en ? "... " : "……";
+			String frag1 = isPortugueseUi(playerId) ? pickWhisperFragmentPt(v1, playerId, gameTime)
+					: pickWhisperFragment(v1, playerId, gameTime, en);
+			String frag2 = isPortugueseUi(playerId) ? pickWhisperFragmentPt(v2, playerId, gameTime)
+					: pickWhisperFragment(v2, playerId, gameTime, en);
+			boolean pt = isPortugueseUi(playerId);
+			String prefix = pt ? "§7...alguém " : en ? "§7...someone " : "§7……有人";
+			String sep = en || pt ? "... " : "……";
 			player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
 					prefix + sep + frag1));
 			player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
 					prefix + sep + frag2));
 			return; // 每轮最多一个玩家被议论
 		}
+	}
+
+	/** Fork pt-BR: cochicho dos aldeões sobre o jogador (o que se ouve de longe), pela amizade e rancores. */
+	private static String pickWhisperFragmentPt(Villager villager, UUID playerId, long gameTime) {
+		int friendship = MobMindState.friendship(villager, playerId);
+		List<MobMindState.Grudge> grudges = MobMindState.getActiveGrudges(villager, playerId, gameTime);
+		if (!grudges.isEmpty() && villager.getRandom().nextInt(2) == 0) {
+			String grudge = grudges.get(villager.getRandom().nextInt(grudges.size())).description();
+			return "...aquele que " + PromptPt.translateGrudge(grudge) + "...";
+		}
+		String[] fragments;
+		if (friendship < 0) {
+			fragments = new String[]{"...aquele ali de novo...", "...fica de olho nele...", "...não confia nele, não...", "...esse só traz problema..."};
+		} else if (friendship < 20) {
+			fragments = new String[]{"...quem é esse forasteiro...", "...o que ele quer aqui...", "...nunca vi esse aí..."};
+		} else if (friendship < 60) {
+			fragments = new String[]{"...ele até que é gente boa...", "...já vi ele por aqui...", "...não é dos piores..."};
+		} else if (friendship < 80) {
+			fragments = new String[]{"...esse é dos bons...", "...já ajudou a gente...", "...sujeito simpático..."};
+		} else {
+			fragments = new String[]{"...quando ele volta...", "...que amigo, hein...", "...a gente deve muito a ele..."};
+		}
+		return fragments[villager.getRandom().nextInt(fragments.length)];
 	}
 
 	/** 根据好感度和记仇记录，随机选一条"几乎听不清"的只言片语 */
@@ -1711,8 +1737,10 @@ public final class MobAiService {
 		if (isPortugueseUi(playerId)) {
 			// Fork pt-BR: troca concluída é um fato do mod: aviso no chat, sem pedir fala à IA
 			// (a IA respondia a um aviso genérico e inventava condições; o resultado fica na lembrança)
-			player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
-					"§a[MobMind] Troca concluída com " + mob.getType().getDescription().getString()
+			boolean free = "免费".equals(giveDesc);
+			player.sendSystemMessage(net.minecraft.network.chat.Component.literal(free
+					? "§a[MobMind] " + mob.getType().getDescription().getString() + " te deu: §f" + takeDesc
+					: "§a[MobMind] Troca concluída com " + mob.getType().getDescription().getString()
 							+ ": você deu §f" + giveDesc + "§a e recebeu §f" + takeDesc + "§a."));
 			return;
 		}
@@ -2963,6 +2991,16 @@ public final class MobAiService {
 		return text;
 	}
 
+	/** Fork pt-BR: nome do mob no idioma do jogo a partir do id ("zombie" → "Zumbi"). */
+	private static String entityNamePt(String entityId) {
+		try {
+			var type = BuiltInRegistries.ENTITY_TYPE.getValue(net.minecraft.resources.Identifier.withDefaultNamespace(entityId));
+			return type.getDescription().getString();
+		} catch (Exception e) {
+			return entityId.replace('_', ' ');
+		}
+	}
+
 	private static final Map<String, Long> LAST_THREAT = new ConcurrentHashMap<>();
 
 	/** Fork pt-BR: ameaça fica na memória do mob e corre pela vila (no máximo uma vez por minuto). */
@@ -3689,7 +3727,7 @@ public final class MobAiService {
 					+ "他是不是搞不清你是什么？还是把你当成别的东西了？）";
 		}
 
-		respond(player, mob, t(prompt, prompt, playerId), false);
+		respondEvent(player, mob, t(prompt, prompt, playerId), EventsPt.spawnEgg(player.getGameProfile().name(), entityNamePt(eggEntityId), isSameType), false);
 	}
 
 	/** 翻译刷怪蛋对应的实体名（中文） */
@@ -3817,7 +3855,7 @@ public final class MobAiService {
 			if (mob.getTarget() == null && isIronGolem) mob.setTarget(player);
 		}
 
-		respond(player, mob, t(prompt, prompt, playerId), false);
+		respondEvent(player, mob, t(prompt, prompt, playerId), EventsPt.leashed(player.getGameProfile().name(), isIronGolem ? "golem" : isVillager ? "villager" : isHappyGhast ? "happy_ghast" : "other"), false);
 		MobMindState.recordGrudge(mob, playerId, "用拴绳拴住我",
 				mob.level().getGameTime() + 12000);
 	}
@@ -3898,7 +3936,7 @@ public final class MobAiService {
 					: "（玩家" + playerName + "刚刚解开了你的拴绳。你自由了！用符合你性格的方式反应——解脱、感谢、或伸个懒腰。如果你和他关系好可能会感激，否则就是庆幸终于结束了。）";
 		}
 
-		respond(player, mob, t(prompt, prompt, playerId), false);
+		respondEvent(player, mob, t(prompt, prompt, playerId), EventsPt.unleashed(player.getGameProfile().name(), isIronGolem ? "golem" : isVillager ? "villager" : isHappyGhast ? "happy_ghast" : "other"), false);
 	}
 
 	// ---------- 入口：马鞍/马铠被移除 ----------
@@ -3981,7 +4019,7 @@ public final class MobAiService {
 					: "（玩家" + playerName + "把你的马铠从" + oldArmor + "换成了" + newArmor + "！"
 					+ "用符合你性格的方式反应这次更换。只说一句短话。）";
 		}
-		respond(player, mob, t(prompt, prompt, playerId), false);
+		respondEvent(player, mob, t(prompt, prompt, playerId), EventsPt.horseArmor(player.getGameProfile().name(), oldArmor, newArmor), false);
 	}
 
 	/** 马鞍被移除 → 生物反应（8秒冷却） */
@@ -3999,7 +4037,7 @@ public final class MobAiService {
 				+ "React in character: relief, a stretch, maybe a little sad to lose the rider, or glad to be unburdened. One short line.)"
 				: "（玩家" + playerName + "刚刚把你的马鞍取下来了！没了马鞍你感觉轻了不少——又自由了。"
 				+ "用符合你性格的方式反应：解脱、伸个懒腰、也许有点舍不得失去骑手，或者很高兴不用再驮人了。只说一句短话。）";
-		respond(player, mob, t(prompt, prompt, playerId), false);
+		respondEvent(player, mob, t(prompt, prompt, playerId), EventsPt.saddleRemoved(player.getGameProfile().name()), false);
 	}
 
 	// ---------- 入口：玩家在村庄吸引/拴走被动动物 → 村民质问 ----------
@@ -4091,7 +4129,7 @@ public final class MobAiService {
 					: "（玩家" + player.getGameProfile().name() + "正在用拴绳拴村庄里的" + animalName
 					+ "！你注意到了——走过去质问玩家要干嘛。他是不是想偷村里的牲畜？警告他或要个说法。只说一句短话。）";
 		}
-		respond(player, villager, prompt, false);
+		respondEvent(player, villager, prompt, EventsPt.villageAnimalLeashed(player.getGameProfile().name(), animalName, isPet), false);
 	}
 
 	/** 玩家拴走流浪商人的羊驼 → 商人来质问（30秒冷却/玩家） */
@@ -4118,13 +4156,13 @@ public final class MobAiService {
 		if (trader == null) return;
 
 		boolean en = isEnglishUi(playerId);
-		respond(player, trader, en
+		respondEvent(player, trader, en
 				? "(Player " + player.getGameProfile().name() + " just put a LEAD on one of your pack llamas! "
 				+ "You are a wandering trader and those llamas carry your goods. Confront the player—demand they let go, "
 				+ "threaten to raise your prices, or call them a thief. One short angry line.)"
 				: "（玩家" + player.getGameProfile().name() + "竟然用拴绳拴走了你的驮羊驼！"
 				+ "你是流浪商人，那些羊驼驮着你的货物。冲过去质问他——要他放手，"
-				+ "威胁要涨价，或者骂他是小偷。只说一句愤怒的短话。）", false);
+				+ "威胁要涨价，或者骂他是小偷。只说一句愤怒的短话。）", EventsPt.traderLlamaLeashed(player.getGameProfile().name()), false);
 	}
 
 	/**
@@ -4158,13 +4196,13 @@ public final class MobAiService {
 		LAST_LIVESTOCK_LEAD_REACT.put(playerId, now);
 		MobMindState.adjustFriendship(witch, playerId, -8); // 拴猫大幅降低好感度
 		boolean en = isEnglishUi(playerId);
-		respond(player, witch, en
+		respondEvent(player, witch, en
 				? "(Player " + player.getGameProfile().name() + " just put a LEAD on your black cat! That's your familiar, your companion—they have NO right to leash her! "
 				+ "You're furious! Rush over cackling, throw a splash potion at their feet if you're evil, or demand angrily that they let your cat go immediately. "
 				+ "Threaten them with curses or bad luck. One short angry line, in your witchy style.)"
 				: "（玩家" + player.getGameProfile().name() + "竟然用拴绳拴住了你的黑猫！那是你的魔宠、你的伙伴——他们根本没权利拴她！"
 				+ "你怒不可遏！狂笑着冲过去，邪恶的就往他脚边扔一瓶喷溅药水，愤怒地叫他立刻放开你的猫。"
-				+ "诅咒他、威胁他会走霉运。用你女巫的风格说一句愤怒的短话。）", false);
+				+ "诅咒他、威胁他会走霉运。用你女巫的风格说一句愤怒的短话。）", EventsPt.witchCatLeashed(player.getGameProfile().name()), false);
 		return true;
 	}
 
@@ -4191,7 +4229,7 @@ public final class MobAiService {
 
 		LAST_LIVESTOCK_LEAD_REACT.put(playerId, now);
 		boolean en = isEnglishUi(playerId);
-		respond(player, trader, en
+		respondEvent(player, trader, en
 				? "(Player " + player.getGameProfile().name() + " just climbed onto one of your pack llamas and is RIDING it! "
 				+ "You are a wandering trader—those llamas carry your goods, they are NOT mounts for strangers! "
 				+ "Confront the player: demand they get off immediately, scold them for treating your livestock like a ride, "
@@ -4199,7 +4237,7 @@ public final class MobAiService {
 				: "（玩家" + player.getGameProfile().name() + "竟然爬上你的驮羊驼骑着它走！"
 				+ "你是流浪商人——那些羊驼驮着你的货物，不是给陌生人骑的坐骑！"
 				+ "冲过去质问他：要他立刻下来，骂他把你的牲口当坐骑，"
-				+ "或者威胁要涨价。只说一句愤怒的短话。）", false);
+				+ "或者威胁要涨价。只说一句愤怒的短话。）", EventsPt.traderLlamaRidden(player.getGameProfile().name()), false);
 	}
 
 	/**
@@ -4239,11 +4277,11 @@ public final class MobAiService {
 
 		// 商人道谢
 		boolean en = isEnglishUi(player.getUUID());
-		respond(player, trader, en
+		respondEvent(player, trader, en
 				? "(Player " + player.getGameProfile().name() + " just brought your pack llama back! "
 				+ "Thank them—relief and gratitude. One short line.)"
 				: "（玩家" + player.getGameProfile().name() + "把你的驮羊驼送回来了！"
-				+ "道个谢——松口气、感谢他。只说一句短话。）", false);
+				+ "道个谢——松口气、感谢他。只说一句短话。）", EventsPt.traderLlamaReturned(player.getGameProfile().name()), false);
 		return true;
 	}
 
@@ -4327,7 +4365,7 @@ public final class MobAiService {
 						+ "，正在把村庄里的" + animalName + "引走！你注意到了——走过去问他在干什么。"
 						+ "他是不是想偷村里的牲畜？只说一句短话。）";
 			}
-			respond(player, villager, prompt, false);
+			respondEvent(player, villager, prompt, EventsPt.villageAnimalTempted(player.getGameProfile().name(), itemName, animalName, isPet), false);
 			if (!inVillage) {
 				MobMindMod.LOGGER.info("[MobMind] Livestock tempt via villager fallback (structure detection failed, {} villagers nearby) player={}",
 						villagers.size(), player.getGameProfile().name());
@@ -4451,7 +4489,7 @@ public final class MobAiService {
 			MobMindState.provoke(mob, playerId, gameTime + 1000); // 村民激怒8秒（不会攻击但会跑/叫铁傀儡）
 		}
 
-		respond(player, mob, t(prompt, prompt, playerId), false);
+		respondEvent(player, mob, t(prompt, prompt, playerId), EventsPt.fishingHooked(player.getGameProfile().name(), isIronGolem ? "golem" : isVillager ? "villager" : isHostile ? "hostile" : "other"), false);
 		MobMindState.recordGrudge(mob, playerId, "用钓鱼竿勾住我",
 				mob.level().getGameTime() + 12000);
 	}
@@ -4486,7 +4524,7 @@ public final class MobAiService {
 				+ "or refuse to trade with them! One short line.)"
 				: "（玩家" + player.getGameProfile().name() + "用钓鱼竿勾住了你的羊驼！你的羊驼疼得直叫！"
 				+ "你很生气——喝令他住手，威胁说要涨价，或者干脆不卖给他东西了！只说一句短话。）";
-		respond(player, trader, t(prompt, prompt, playerId), false);
+		respondEvent(player, trader, t(prompt, prompt, playerId), EventsPt.traderLlamaHooked(player.getGameProfile().name()), false);
 	}
 
 	/** 钓鱼竿勾住女巫的黑猫 → 女巫来质问并攻击（好感度-5） */
@@ -4519,7 +4557,7 @@ public final class MobAiService {
 				+ "throw potions at them! One short line.)"
 				: "（玩家" + player.getGameProfile().name() + "用钓鱼竿勾住了你的黑猫！你竟敢伤我的灵宠！"
 				+ "你怒不可遏——尖叫着诅咒他，威胁他，准备扔药水砸他！只说一句短话。）";
-		respond(player, witch, t(prompt, prompt, playerId), false);
+		respondEvent(player, witch, t(prompt, prompt, playerId), EventsPt.witchCatHooked(player.getGameProfile().name()), false);
 	}
 
 	// ---------- 入口：玩家给生物装鞍/马铠/用诡异菌 ----------
@@ -4569,7 +4607,7 @@ public final class MobAiService {
 					: "（玩家" + player.getGameProfile().name() + "用诡异菌在吸引你！你最爱诡异菌了——那是你最爱的美食！你忍不住渴望地跟着它走向玩家。表达你的兴奋和嘴馋！）";
 		}
 
-		respond(player, mob, t(prompt, prompt, playerId), false);
+		respondEvent(player, mob, t(prompt, prompt, playerId), EventsPt.ridingEquipment(player.getGameProfile().name(), itemType, tamed), false);
 	}
 
 	// ---------- 入口：玩家骑上生物 ----------
@@ -4618,7 +4656,7 @@ public final class MobAiService {
 					: "（玩家" + player.getGameProfile().name() + "骑上了你！对被骑乘做出反应——表达你对载着这个玩家的感受。）";
 		}
 
-		respond(player, mob, t(prompt, prompt, playerId), false);
+		respondEvent(player, mob, t(prompt, prompt, playerId), EventsPt.ridden(player.getGameProfile().name(), entityId), false);
 	}
 
 	// ========== 村民火灾呼救 ==========

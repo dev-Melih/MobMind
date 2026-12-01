@@ -1,5 +1,16 @@
 # MobMind Changelog
 
+## [fork pt-BR] Todos os acontecimentos em português; cochichos dos aldeões
+
+### Adicionado
+- Os 24 acontecimentos que faltavam ganharam texto em português (`EventsPt`): golem de cobre, troca
+  e fúria dos piglins, guardas de estrutura (mansão, cabana da bruxa, naufrágio, ruínas), golem de
+  ferro investigando estragos, dragão (cristal e renascimento), enderman com flecha, ovo gerador,
+  laço (prender e soltar), armadura de cavalo, sela, montaria, animais da vila (laço e isca),
+  lhamas do mercador (laço, montaria, devolução, vara de pescar), gato da bruxa e vara de pescar.
+  Agora nenhum acontecimento chega à IA em chinês no jogo em português.
+- Cochichos dos aldeões sobre o jogador ("...alguém... ...fica de olho nele...") em português.
+
 ## [fork pt-BR] Mob parado na conversa, quem dá o quê, respostas mais curtas
 
 ### Corrigido

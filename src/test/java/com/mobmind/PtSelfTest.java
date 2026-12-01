@@ -62,7 +62,13 @@ public final class PtSelfTest {
 				EventsPt.greeting("Ana"), EventsPt.giftReceived("Ana", 3, "Pão"), EventsPt.hurtByPlayer("Ana"),
 				EventsPt.bedThief(true), EventsPt.jobBlockDestroyed("Composteira", 1, false),
 				EventsPt.fire("Ana", true, true), EventsPt.flood("Ana", false), EventsPt.stuck(1, "Ana"),
-				EventsPt.cheatedBarter("Ana", "1 Esmeralda", "1 Terra"), EventsPt.peerAttacked("Ana", "Aldeão", true)};
+				EventsPt.cheatedBarter("Ana", "1 Esmeralda", "1 Terra"), EventsPt.peerAttacked("Ana", "Aldeão", true),
+				EventsPt.piglinAnger("Ana", 2, null, true), EventsPt.structureGuard("Ana", 1, false, "Baú"),
+				EventsPt.golemInvestigate("Ana", EventsPt.golemWhat("Sino", false, false, true), true, true),
+				EventsPt.spawnEgg("Ana", "Zumbi", false), EventsPt.leashed("Ana", "villager"), EventsPt.unleashed("Ana", "other"),
+				EventsPt.horseArmor("Ana", "", "Armadura de Ferro"), EventsPt.ridingEquipment("Ana", "saddle", true),
+				EventsPt.ridden("Ana", "strider"), EventsPt.fishingHooked("Ana", "golem"), EventsPt.villageAnimalTempted("Ana", "Trigo", "Vaca", true),
+				EventsPt.copperGolemMaintained("Ana", true), EventsPt.endermanArrow("Ana"), EventsPt.dragonRespawned("Ana")};
 		for (String t : all) {
 			check(t != null && !t.isBlank() && !t.matches("(?s).*\\p{IsHan}.*"), "acontecimento em português: " + t);
 		}

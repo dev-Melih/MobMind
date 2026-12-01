@@ -286,4 +286,174 @@ public final class EventsPt {
 	public static String sheepSheared(String player) {
 		return player + " tosquiou uma ovelha da vila sem pedir! A lã é da vila; dê uma bronca e diga que devia ter pedido.";
 	}
+
+	// ---------- golens, piglins, guardas e chefes ----------
+
+	public static String copperGolemMaintained(String player, boolean waxed) {
+		return player + (waxed ? " passou cera em você para não oxidar" : " tirou a sua ferrugem")
+				+ " e você está se sentindo ótimo. Agradeça em frases curtas e mecânicas (pode falar de tarefas, botões ou ferrugem).";
+	}
+
+	public static String piglinBarter(String player) {
+		return "Você aceitou a barra de ouro de " + player + " e deu o item da troca. Comente a troca do seu jeito.";
+	}
+
+	/** type: 1 = minerando ouro, 2 = mexendo no baú, outro = roubando. */
+	public static String piglinAnger(String player, int type, String target, boolean brute) {
+		String what = switch (type) {
+			case 1 -> "minerando " + (target != null ? target : "o ouro") + " do SEU bastião";
+			case 2 -> "saqueando " + (target != null ? target : "o baú") + " do bastião";
+			default -> "roubando o bastião";
+		};
+		return player + " está " + what + "! " + (brute
+				? "Você é um Piglin Bruto, o guarda mais feroz: urre e parta para cima com o machado."
+				: "É o SEU ouro! Bufe, grunha, grite com o ladrão e ataque.");
+	}
+
+	/** guardType: 1 mansão, 2 cabana da bruxa, 3 naufrágio/ruína, 4 ruínas do Nether, outro masmorra/templo. */
+	public static String structureGuard(String player, int guardType, boolean breaking, String target) {
+		String place = switch (guardType) {
+			case 1 -> "Mansão da Floresta";
+			case 2 -> "cabana";
+			case 3 -> "naufrágio";
+			case 4 -> "ruína do Nether";
+			default -> "masmorra";
+		};
+		return "O intruso " + player + " está " + (breaking ? "quebrando " : "saqueando ") + target
+				+ " na SUA " + place + "! Você é o guarda daqui: urre e ataque o ladrão.";
+	}
+
+	/** O golem de ferro vê o jogador estragando a vila. */
+	public static String golemInvestigate(String player, String what, boolean attack, boolean again) {
+		if (attack) {
+			return player + " vive " + what + "! Chega: você é o protetor da vila. Dê um aviso final grave e ataque.";
+		}
+		return player + (again ? " está de novo " : " está ") + what
+				+ "! Você é o golem de ferro da vila: " + (again ? "dê um aviso sério, com voz grave." : "vá ver e mande parar, com voz grave.");
+	}
+
+	public static String golemWhat(String target, boolean container, boolean job, boolean villageProp) {
+		if (container) return "mexendo num " + target + " da vila";
+		if (job) return "quebrando um " + target + " (posto de trabalho de um aldeão)";
+		if (villageProp) return "destruindo " + target + " da vila";
+		return "quebrando " + target + " na vila";
+	}
+
+	public static String endCrystalAttacked(String player) {
+		return player + " está destruindo o Cristal do End que te cura! Dor e fúria: urre ou ameace para ele parar.";
+	}
+
+	public static String dragonRespawned(String player) {
+		return "Você acabou de renascer pelos Cristais do End. " + player + " está por perto. Anuncie a sua volta ou ameace.";
+	}
+
+	public static String endermanArrow(String player) {
+		return player + " te acertou uma flecha e você se teleportou para escapar. Zombe da mira dele com voz estranha e entrecortada. Curto.";
+	}
+
+	// ---------- ovo gerador, laço, montaria ----------
+
+	public static String spawnEgg(String player, String eggMob, boolean sameType) {
+		return sameType
+				? player + " está segurando um ovo gerador de " + eggMob + ", da sua espécie. Reaja: surpresa, desconfiança, curiosidade ou arrepio."
+				: player + " está segurando um ovo gerador de " + eggMob + ". Reaja: confuso, curioso ou ofendido (ele acha que você é outra coisa?).";
+	}
+
+	/** kind: golem, villager, happy_ghast ou outro. */
+	public static String leashed(String player, String kind) {
+		return switch (kind) {
+			case "golem" -> player + " está tentando te amarrar com um laço, a você, o golem de ferro! É um insulto: urre, afaste o laço e avise para nunca mais fazer isso.";
+			case "villager" -> player + " está tentando te amarrar com um laço como se fosse um bicho! Proteste alto, mande soltar e ameace chamar o golem de ferro.";
+			case "happy_ghast" -> player + " está te prendendo num laço. Você flutua livre pelo céu; ficar amarrado parece errado. Reclame do seu jeito gentil.";
+			default -> player + " te prendeu num laço. Você não gosta de ficar amarrado: se gosta dele, aguenta reclamando; se não, mostre irritação.";
+		};
+	}
+
+	public static String unleashed(String player, String kind) {
+		return switch (kind) {
+			case "golem" -> player + " tirou o laço de você. A humilhação acabou: resmungue com dignidade ou avise para não repetir.";
+			case "villager" -> player + " te soltou do laço. Que alívio! Reclame da humilhação ou agradeça, conforme a amizade.";
+			case "happy_ghast" -> player + " tirou o seu laço e você pode flutuar livre de novo. Mostre alegria.";
+			default -> player + " tirou o seu laço e você está livre. Reaja: alívio ou agradecimento.";
+		};
+	}
+
+	public static String horseArmor(String player, String oldArmor, String newArmor) {
+		if (oldArmor.isEmpty()) return player + " te colocou " + newArmor + ". Você se sente protegido, talvez um pouco pesado. Reaja.";
+		if (newArmor.isEmpty()) return player + " tirou a sua " + oldArmor + ". Você ficou mais leve, mas exposto. Reaja.";
+		return player + " trocou a sua armadura: " + oldArmor + " por " + newArmor + ". Reaja.";
+	}
+
+	public static String saddleRemoved(String player) {
+		return player + " tirou a sua sela. Você se sente mais leve e livre. Reaja.";
+	}
+
+	/** itemType: saddle, armor ou fungo distorcido. */
+	public static String ridingEquipment(String player, String itemType, boolean tamed) {
+		return switch (itemType) {
+			case "saddle" -> player + " te colocou uma sela: agora pode te montar. " + (tamed
+					? "Você confia nele: mostre que está pronto para a aventura."
+					: "Reaja: animado, orgulhoso ou conformado.");
+			case "armor" -> player + " te colocou uma armadura de cavalo. Você se sente protegido e cuidado. Agradeça do seu jeito.";
+			default -> player + " está te atraindo com fungo distorcido, a sua comida favorita! Mostre animação e fome.";
+		};
+	}
+
+	/** entity: skeleton_horse, zombie_horse, strider ou outro. */
+	public static String ridden(String player, String entity) {
+		return switch (entity) {
+			case "skeleton_horse" -> player + " montou em você, um cavalo esqueleto. Reaja: bufo chacoalhando os ossos, aceitação silenciosa ou estranhamento.";
+			case "zombie_horse" -> player + " montou em você, um cavalo zumbi. Reaja: gemido de aceitação ou surpresa por um vivo te montar.";
+			case "strider" -> player + " montou em você, um lavagante. Reaja: um tremor (você gosta de calor), um estalo feliz ou leve estranhamento.";
+			default -> player + " montou em você. Diga como se sente carregando ele.";
+		};
+	}
+
+	// ---------- animais da vila, lhamas do mercador e gato da bruxa ----------
+
+	public static String villageAnimalLeashed(String player, String animal, boolean pet) {
+		return pet
+				? player + " está amarrando o SEU " + animal + " de estimação com um laço! Proteste e mande soltar."
+				: player + " está amarrando um " + animal + " da vila com um laço. Pergunte o que ele pensa que vai fazer com o animal.";
+	}
+
+	public static String villageAnimalTempted(String player, String item, String animal, boolean pet) {
+		return pet
+				? player + " está atraindo o SEU " + animal + " de estimação com " + item + "! Mande ele parar de levar o seu bicho."
+				: player + " está atraindo um " + animal + " da vila com " + item + ". Desconfie: pergunte se ele quer levar o animal.";
+	}
+
+	public static String traderLlamaLeashed(String player) {
+		return player + " amarrou uma das SUAS lhamas de carga com um laço! Exija que devolva, ameaçando com cuspe de lhama.";
+	}
+
+	public static String traderLlamaRidden(String player) {
+		return player + " subiu e está MONTANDO uma das suas lhamas de carga! Mande descer agora: ela carrega a sua mercadoria.";
+	}
+
+	public static String traderLlamaReturned(String player) {
+		return player + " trouxe de volta a sua lhama de carga. Agradeça do seu jeito de mercador (pode oferecer um desconto de brincadeira).";
+	}
+
+	public static String traderLlamaHooked(String player) {
+		return player + " fisgou a sua lhama com uma vara de pescar e ela está berrando de dor! Mande parar já.";
+	}
+
+	public static String witchCatLeashed(String player) {
+		return player + " amarrou o SEU gato preto, o seu familiar! Ameace com uma maldição até ele soltar.";
+	}
+
+	public static String witchCatHooked(String player) {
+		return player + " fisgou o seu amado gato preto com uma vara de pescar! Grite uma maldição e prepare uma poção.";
+	}
+
+	/** kind: golem, villager, hostile ou outro. */
+	public static String fishingHooked(String player, String kind) {
+		return switch (kind) {
+			case "golem" -> player + " te fisgou com uma vara de pescar como se fosse um peixe! Para um golem de ferro é um insulto: urre e avise que vai reagir.";
+			case "villager" -> player + " te fisgou com uma vara de pescar e está puxando a linha! Dói e é muito grosseiro: grite e ameace chamar o golem.";
+			case "hostile" -> player + " te fisgou com uma vara de pescar! Furioso, urre ou sibile e ataque.";
+			default -> player + " te fisgou com uma vara de pescar! Dói: reclame, ou estranhe se gostar dele.";
+		};
+	}
 }
