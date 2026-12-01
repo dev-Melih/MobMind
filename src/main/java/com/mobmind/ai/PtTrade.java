@@ -271,16 +271,44 @@ public final class PtTrade {
 
 	// ---------- a resposta do mob aceita? ----------
 
-	private static final Pattern ACCEPT = Pattern.compile("\\b(pode ser|fechado|combinado|aceito|topo|feito|negocio fechado|ta bom|esta bom|tudo bem|beleza|claro|com certeza|sim|ok|certo|vamos|bora|trato feito|eu troco|troco sim|me da|me de|manda)\\b");
-	private static final Pattern REFUSE = Pattern.compile("\\b(nao|nem pensar|jamais|nunca|recuso|sem chance|de jeito nenhum|nada feito|esquece)\\b");
+	private static final Pattern ACCEPT = Pattern.compile("\\b(pode ser|fechado|combinado|aceito|topo|feito|negocio fechado|ta bom|esta bom|tudo bem|beleza|claro|com certeza|sim|ok|certo|vamos|bora|trato feito|eu troco|troco sim|manda)\\b");
+	/** Recusa de verdade ("não me engane" não é recusa) */
+	private static final Pattern REFUSE = Pattern.compile("(^\\s*nao\\b|\\b(nem pensar|jamais|nunca|recuso|sem chance|de jeito nenhum|nada feito|esquece|nao (quero|aceito|troco|posso|vou|da|rola|faco|tenho interesse)))");
+	/** Aceite explícito, que vale mesmo com "mas" ("fechado, mas não me engane") */
+	private static final Pattern FIRM_ACCEPT = Pattern.compile("\\b(fechado|combinado|negocio fechado|trato feito|aceito)\\b");
+	/** Começo de uma possível contraproposta */
+	private static final Pattern COUNTER = Pattern.compile("\\b(mas|porem|so que|em vez|ao inves|contudo|entretanto|todavia|prefiro|que tal)\\b");
+
+	/** O jogador pediu desconto num item à venda? Só então uma "pechincha" (bargain) é aplicada. */
+	private static final Pattern DISCOUNT = Pattern.compile("\\b(desconto|descontinho|mais barato|mais barata|barateia|baratear|abaixa|abaixar|baixa o preco|baixar o preco|pechinch\\w*|menos esmeralda\\w*|preco menor|faz por menos|faz mais barato)\\b");
+
+	public static boolean asksDiscount(String text) {
+		return text != null && DISCOUNT.matcher(" " + norm(text) + " ").find();
+	}
 
 	/**
+	 * A resposta do mob aceita a troca?
+	 * - recusa de verdade → não; aceite firme ("fechado", "combinado") → sim;
+	 * - "mas"/"que tal" seguido de outra oferta (número ou item) → contraproposta → não;
+	 * - senão: sim se a IA marcou a troca ou se a fala tem palavra de aceite.
 	 * @param modelSaidYes a IA preencheu barter, ou bargain com agree=yes
 	 */
 	public static boolean accepted(String say, boolean modelSaidYes) {
 		String s = " " + norm(say == null ? "" : say) + " ";
-		boolean refuses = REFUSE.matcher(s).find();
-		if (modelSaidYes) return !refuses || ACCEPT.matcher(s).find();
-		return ACCEPT.matcher(s).find() && !refuses;
+		if (REFUSE.matcher(s).find()) return false;
+		if (FIRM_ACCEPT.matcher(s).find()) return true;
+		Matcher c = COUNTER.matcher(s);
+		while (c.find()) {
+			String tail = s.substring(c.end());
+			if (tail.matches(".*\\d.*") || !findItems(tail).isEmpty() || hasNumberWord(tail)) return false;
+		}
+		return modelSaidYes || ACCEPT.matcher(s).find();
+	}
+
+	private static boolean hasNumberWord(String t) {
+		for (String w : t.trim().split(" ")) {
+			if (NUMBERS.containsKey(w) && !w.equals("um") && !w.equals("uma")) return true;
+		}
+		return false;
 	}
 }

@@ -2325,6 +2325,11 @@ public final class MobAiService {
 					bargain = null; // recusou a proposta: também não vira pechincha
 				}
 			}
+			// Pechincha de preço só se o jogador pediu desconto (o modelo pequeno inventava pechinchas)
+			if (bargain != null && !PtTrade.asksDiscount(lastUserText(mob.getUUID(), player.getUUID()))) {
+				MobMindMod.LOGGER.info("[MobMind] Bargain ignored (player did not ask for a discount): {}", bargain.item());
+				bargain = null;
+			}
 		}
 		if (ptBarter == null && bargain == null && applyActions && !isPortugueseUi(player.getUUID())
 				&& mob instanceof net.minecraft.world.item.trading.Merchant av) { // 模型漏输出 bargain 字段时兜底

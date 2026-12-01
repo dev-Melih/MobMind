@@ -293,6 +293,7 @@ public class BarterActions {
 			return;
 		}
 		long now = ((ServerLevel) mob.level()).getLevelData().getGameTime();
+		recordBaseline(mob, giveReqs);
 		MobMindState.setBarterDeal(mob, new MobMindState.BarterDeal(
 				player.getUUID(), giveReqs, takeReqs, now + 12000));
 		String giveDesc = describe(giveReqs);
@@ -439,24 +440,51 @@ public class BarterActions {
 		return expectedKey != null && expectedKey.equals(actualKey);
 	}
 
-	private static boolean hasEnoughInMob(Mob mob, List<MobMindState.BarterDeal.ItemRequirement> reqs) {
-		for (MobMindState.BarterDeal.ItemRequirement req : reqs) {
-			int count = 0;
-			boolean needPotionCheck = req.potion() != null
-					&& (req.item() == Items.POTION || req.item() == Items.SPLASH_POTION || req.item() == Items.LINGERING_POTION);
-			for (InteractionHand hand : InteractionHand.values()) {
-				ItemStack stack = mob.getItemInHand(hand);
+	/**
+	 * Fork pt-BR: quanto de cada item da troca o mob JÁ tinha quando o acordo foi feito.
+	 * Antes, um aldeão que guardava um diamante de outra troca "recebia" o pagamento na hora
+	 * e entregava a recompensa sem o jogador dar nada.
+	 */
+	private static final Map<UUID, int[]> DEAL_BASELINE = new java.util.concurrent.ConcurrentHashMap<>();
+
+	private static int countInMob(Mob mob, MobMindState.BarterDeal.ItemRequirement req) {
+		int count = 0;
+		boolean needPotionCheck = req.potion() != null
+				&& (req.item() == Items.POTION || req.item() == Items.SPLASH_POTION || req.item() == Items.LINGERING_POTION);
+		for (InteractionHand hand : InteractionHand.values()) {
+			ItemStack stack = mob.getItemInHand(hand);
+			if (matchesRequirement(stack, req, needPotionCheck)) count += stack.getCount();
+		}
+		if (mob instanceof InventoryCarrier carrier) {
+			SimpleContainer inv = carrier.getInventory();
+			for (int i = 0; i < inv.getContainerSize(); i++) {
+				ItemStack stack = inv.getItem(i);
 				if (matchesRequirement(stack, req, needPotionCheck)) count += stack.getCount();
 			}
-			if (mob instanceof InventoryCarrier carrier) {
-				SimpleContainer inv = carrier.getInventory();
-				for (int i = 0; i < inv.getContainerSize(); i++) {
-					ItemStack stack = inv.getItem(i);
-					if (matchesRequirement(stack, req, needPotionCheck)) count += stack.getCount();
-				}
-			}
-			if (count < req.count()) return false;
 		}
+		return count;
+	}
+
+	private static void recordBaseline(Mob mob, List<MobMindState.BarterDeal.ItemRequirement> reqs) {
+		int[] base = new int[reqs.size()];
+		for (int i = 0; i < reqs.size(); i++) base[i] = countInMob(mob, reqs.get(i));
+		DEAL_BASELINE.put(mob.getUUID(), base);
+	}
+
+	/** O mob recebeu, DEPOIS do acordo, pelo menos o combinado de cada item? */
+	private static boolean hasEnoughInMob(Mob mob, List<MobMindState.BarterDeal.ItemRequirement> reqs) {
+		int[] base = DEAL_BASELINE.get(mob.getUUID());
+		for (int i = 0; i < reqs.size(); i++) {
+			MobMindState.BarterDeal.ItemRequirement req = reqs.get(i);
+			int count = countInMob(mob, req);
+			int b = base != null && i < base.length ? base[i] : 0;
+			if (base != null && i < base.length && count < b) {
+				base[i] = count; // o mob gastou/perdeu itens que já tinha: ajusta a referência
+				b = count;
+			}
+			if (count - b < req.count()) return false;
+		}
+		DEAL_BASELINE.remove(mob.getUUID());
 		return true;
 	}
 

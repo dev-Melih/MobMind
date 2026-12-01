@@ -1,5 +1,12 @@
 # MobMind Changelog
 
+## [fork pt-BR] Terceiro teste: trocas confiáveis
+
+### Corrigido
+- **Recompensa entregue antes do pagamento** (defeito do original): se o mob já tinha o item combinado (ex.: diamante de uma troca anterior), a troca era concluída na hora. Agora o mod anota quanto o mob já tinha ao fechar o acordo e só conta o que chegar depois.
+- **Contraproposta tratada como aceite**: "Claro, mas pensei em 3 esmeraldas por 25 pães" não fecha mais a troca. "mas/que tal/em vez" seguido de outra oferta = contraproposta; "fechado"/"combinado" continuam valendo; "não me engane" não é recusa.
+- **Pechinchas inventadas**: em português, a pechincha de preço (`bargain`) só é aplicada se o jogador pediu desconto.
+
 ## [fork pt-BR] Segundo teste: trocas, fila e reconhecimento rápido
 
 ### Adicionado
