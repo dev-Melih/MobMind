@@ -1,5 +1,18 @@
 # MobMind Changelog
 
+## [fork pt-BR] Decide antes de falar; pagamento não usado à vista; aldeão não "luta"
+
+### Corrigido
+- **Decisão antes da fala**: a resposta começa com `decision` (none, gift ou trade), obrigatória,
+  e o acordo tem que bater com ela (senão não vale, com nota para a próxima fala). No teste o
+  modelo dizia "não posso te dar nada de graça" e dava um trigo, ou agradecia um presente e tentava
+  "devolver" as esmeraldas.
+- **Pagamento não usado à vista**: "- Pagamento dele ainda não usado: 3 Esmeralda" na situação, com
+  exemplo de troca fechada usando o que o jogador já entregou (antes ele cobrava de novo).
+- **Aldeão e mercador ambulante não lutam**: o mod original os tratava como "neutros"; depois de
+  apanhar eles miravam no jogador sem poder atacar, não fugiam e soltavam a conversa
+  ("Aldeão solto: está atacando Jogador"). Agora fogem, como os outros mobs pacíficos.
+
 ## [fork pt-BR] Todos os acontecimentos em português; cochichos dos aldeões
 
 ### Adicionado

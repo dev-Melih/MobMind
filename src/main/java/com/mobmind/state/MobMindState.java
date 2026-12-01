@@ -112,6 +112,9 @@ public final class MobMindState {
 
 	public static PersonalityGenerator.Category categoryOf(Entity e) {
 		if (e instanceof Animal) return PersonalityGenerator.Category.PASSIVE;
+		// Fork pt-BR: aldeão e mercador ambulante não lutam; como "neutros" eles miravam no jogador
+		// depois de apanhar (sem conseguir atacar), não fugiam e travavam a conversa
+		if (e instanceof net.minecraft.world.entity.npc.villager.AbstractVillager) return PersonalityGenerator.Category.PASSIVE;
 		if (e instanceof NeutralMob) return PersonalityGenerator.Category.NEUTRAL;
 		if (e instanceof Monster) return PersonalityGenerator.Category.HOSTILE;
 		return PersonalityGenerator.Category.NEUTRAL;

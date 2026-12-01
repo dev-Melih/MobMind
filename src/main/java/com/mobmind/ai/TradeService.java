@@ -47,8 +47,34 @@ public final class TradeService {
 	 * Confere e aplica o acordo da resposta. Trocas são registradas aqui; presentes voltam no
 	 * Outcome para a ação "gift" entregar (e o chamador confere se saiu).
 	 */
-	public static Outcome handle(Mob mob, ServerPlayer player, Deal deal, String say, String mood,
+	public static Outcome handle(Mob mob, ServerPlayer player, String decision, Deal deal, String say, String mood,
 								 String action, boolean fromPlayer) {
+		// A decisão vem antes da fala; o acordo tem que bater com ela
+		if (decision != null) {
+			String noGift0 = "gift".equals(action) ? "none" : action;
+			switch (decision) {
+				case "none" -> {
+					if (deal != null) MobMindMod.LOGGER.info("[MobMind] decisão \"nada\": acordo ignorado");
+					return new Outcome(noGift0, null, 0, false);
+				}
+				case "gift" -> {
+					if (deal == null) {
+						return reject(mob, player, noGift0, "você decidiu dar um presente mas não disse qual (mob_gives)", null);
+					}
+					if (deal.isTrade()) {
+						return reject(mob, player, noGift0,
+								"você decidiu dar um presente mas pediu pagamento (player_gives): decisão e acordo não batem", null);
+					}
+				}
+				case "trade" -> {
+					if (deal == null || !deal.isTrade()) {
+						return reject(mob, player, noGift0,
+								"você decidiu trocar mas não disse o que entrega (mob_gives) e o que ele paga (player_gives)", null);
+					}
+				}
+				default -> { }
+			}
+		}
 		if (deal == null) return new Outcome(action, null, 0, false);
 		String mobName = mob.getType().getDescription().getString();
 		Item give = resolve(deal.give());

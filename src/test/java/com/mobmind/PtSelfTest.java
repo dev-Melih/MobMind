@@ -92,6 +92,7 @@ public final class PtSelfTest {
 	private static void deliveries() {
 		UUID mob = UUID.randomUUID(), player = UUID.randomUUID();
 		check(Deliveries.describePt(mob, player).contains("ele te deu nada; você deu nada"), "sem entregas");
+		check(!Deliveries.describePt(mob, player).contains("ainda não usado"), "sem pagamento, sem linha de pagamento");
 		Deliveries.received(mob, player, "minecraft:bread", "Pão", 1);
 		Deliveries.received(mob, player, "minecraft:bread", "Pão", 3);
 		Deliveries.given(mob, player, "Batata", 1);
@@ -107,6 +108,7 @@ public final class PtSelfTest {
 		check(Deliveries.takeCredit(mob, player, java.util.Map.of("minecraft:bread", 3)), "paga 3 pães");
 		check(Deliveries.credit(mob, player, "minecraft:bread") == 1, "sobra 1 pão");
 		check(!Deliveries.takeCredit(mob, player, java.util.Map.of("minecraft:bread", 2)), "não paga de novo com o mesmo pão");
+		check(Deliveries.describePt(mob, player).contains("Pagamento dele ainda não usado: 1 Pão"), "mostra pagamento não usado");
 		// item sem chave (equipamento etc.) não vira crédito
 		Deliveries.received(mob, player, null, "Espada", 1);
 		check(Deliveries.credit(mob, player, null) == 0, "sem chave, sem crédito");

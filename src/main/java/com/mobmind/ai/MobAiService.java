@@ -2293,9 +2293,9 @@ public final class MobAiService {
 	/** 以物易物：玩家交付 gives 列表，生物回赠 takes 列表 */
 	private record Barter(List<ItemCatalog.MatchedItem> gives, List<ItemCatalog.MatchedItem> takes) {}
 	private record ParsedReply(String say, String mood, String action, int friendshipDelta,
-							   Bargain bargain, Barter barter, TradeService.Deal deal) {
+							   Bargain bargain, Barter barter, TradeService.Deal deal, String decision) {
 		ParsedReply(String say, String mood, String action, int friendshipDelta, Bargain bargain, Barter barter) {
-			this(say, mood, action, friendshipDelta, bargain, barter, null);
+			this(say, mood, action, friendshipDelta, bargain, barter, null, null);
 		}
 	}
 
@@ -2491,7 +2491,7 @@ public final class MobAiService {
 			if (!localized.equals(reply.say())) {
 				MobMindMod.LOGGER.info("[MobMind] fala traduzida: \"{}\" → \"{}\"", reply.say(), localized);
 				reply = new ParsedReply(localized, reply.mood(), reply.action(), reply.friendshipDelta(),
-						reply.bargain(), reply.barter(), reply.deal());
+						reply.bargain(), reply.barter(), reply.deal(), reply.decision());
 			}
 		}
 		int delta = reply.friendshipDelta();
@@ -2517,8 +2517,8 @@ public final class MobAiService {
 			if (isPortugueseUi(player.getUUID())) {
 				// Fork pt-BR: a própria IA decide (campo deal) se dá um presente, propõe uma troca ou nada;
 				// o TradeService confere se pode acontecer e avisa quando não pode
-				TradeService.Outcome outcome = TradeService.handle(mob, player, reply.deal(), reply.say(),
-						reply.mood(), wanted, turn.fromPlayer());
+				TradeService.Outcome outcome = TradeService.handle(mob, player, reply.decision(), reply.deal(),
+						reply.say(), reply.mood(), wanted, turn.fromPlayer());
 				wanted = outcome.action();
 				giftItem = outcome.giftItem();
 				giftCount = outcome.giftCount();
@@ -3136,7 +3136,8 @@ public final class MobAiService {
 				say = cleanReplyText(say);
 				if (say.isEmpty()) say = "……";
 				return new ParsedReply(say, mood, BehaviorActions.isValid(action) ? action : "none", delta,
-						parseBargain(o), parseBarter(o), parseDeal(o));
+						parseBargain(o), parseBarter(o), parseDeal(o),
+						o.has("decision") ? o.get("decision").getAsString().trim().toLowerCase(java.util.Locale.ROOT) : null);
 			}
 		} catch (Exception e) {
 			MobMindMod.LOGGER.debug("[MobMind] 回复解析失败，尝试提取台词: {}", e.getMessage());

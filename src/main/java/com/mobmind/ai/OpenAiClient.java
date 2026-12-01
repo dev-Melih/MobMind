@@ -207,6 +207,16 @@ public final class OpenAiClient {
 		anyObj.add("type", types);
 
 		JsonObject props = new JsonObject();
+		if (compactPt) {
+			// Fork pt-BR: decide ANTES de falar (nada, presente ou troca); a fala vem depois, de acordo
+			// com a decisão. Sem isso o modelo falava uma coisa e preenchia o acordo com outra.
+			JsonObject decision = new JsonObject();
+			decision.addProperty("type", "string");
+			JsonArray kinds = new JsonArray();
+			for (String k : new String[]{"none", "gift", "trade"}) kinds.add(k);
+			decision.add("enum", kinds);
+			props.add("decision", decision);
+		}
 		props.add("say", say);
 		props.add("mood", str);
 		props.add("action", action);
@@ -238,6 +248,7 @@ public final class OpenAiClient {
 		schema.addProperty("type", "object");
 		schema.add("properties", props);
 		JsonArray required = new JsonArray();
+		if (compactPt) required.add("decision");
 		for (String r : new String[]{"say", "mood", "action", "friendship"}) required.add(r);
 		schema.add("required", required);
 		if (compactPt) schema.addProperty("additionalProperties", false);

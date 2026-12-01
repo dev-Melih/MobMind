@@ -157,6 +157,7 @@ public final class Deliveries {
 	public static String describePt(UUID mob, UUID player) {
 		Map<String, Integer> fromPlayer = new LinkedHashMap<>();
 		Map<String, Integer> fromMob = new LinkedHashMap<>();
+		Map<String, Integer> unused = new LinkedHashMap<>();
 		Book b = BOOKS.get(mob + ":" + player);
 		if (b != null) {
 			synchronized (b) {
@@ -164,6 +165,7 @@ public final class Deliveries {
 				for (Iterator<Entry> it = b.entries.iterator(); it.hasNext(); ) {
 					Entry e = it.next();
 					(e.fromPlayer ? fromPlayer : fromMob).merge(e.name, e.count, Integer::sum);
+					if (e.unused > 0) unused.merge(e.name, e.unused, Integer::sum);
 				}
 			}
 		}
@@ -171,6 +173,11 @@ public final class Deliveries {
 		sb.append("ele te deu ").append(fromPlayer.isEmpty() ? "nada" : join(fromPlayer));
 		sb.append("; você deu ").append(fromMob.isEmpty() ? "nada" : join(fromMob));
 		sb.append(". Confie nisto, não no que ele diz.\n");
+		if (!unused.isEmpty()) {
+			// o que ele já entregou e ainda não pagou nenhuma troca: a IA pode fechar uma troca usando isto
+			sb.append("- Pagamento dele ainda não usado: ").append(join(unused))
+					.append(" (já está com você; numa troca com esse item, ele já pagou).\n");
+		}
 		return sb.toString();
 	}
 
