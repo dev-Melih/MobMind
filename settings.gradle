@@ -5,4 +5,9 @@ pluginManagement {
         gradlePluginPortal()
     }
 }
+// Fork pt-BR: se o PC não tiver o JDK 25, o Gradle baixa sozinho (toolchain via foojay)
+plugins {
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
 rootProject.name = 'mobmind'
