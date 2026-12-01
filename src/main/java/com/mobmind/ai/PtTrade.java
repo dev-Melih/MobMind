@@ -313,7 +313,7 @@ public final class PtTrade {
 
 	/** Itens de um trecho, cada um com a quantidade escrita logo antes (padrão 1). */
 	static List<Item> findItems(String part) {
-		String p = " " + norm(part) + " ";
+		String p = " " + undiminish(norm(part)) + " ";
 		List<String> keys = new ArrayList<>(ALIASES.keySet());
 		keys.sort(Comparator.comparingInt(String::length).reversed()); // "maca dourada" antes de "maca"
 		boolean[] used = new boolean[p.length()];
@@ -362,6 +362,38 @@ public final class PtTrade {
 		List<Item> out = new ArrayList<>();
 		for (Hit h : hits) out.add(new Item(h.id(), Math.max(1, Math.min(64, h.count()))));
 		return out;
+	}
+
+	/** Diminutivos → palavra normal, só para achar itens: "paezinhos" → "paes", "ossinho" → "osso", "macazinha" → "maca". */
+	static String undiminish(String t) {
+		t = t.replaceAll("\\b([a-z]{2,}?)zinh([oa])s\\b", "$1s");
+		t = t.replaceAll("\\b([a-z]{2,}?)zinh[oa]\\b", "$1");
+		t = t.replaceAll("\\b([a-z]{3,}?)inh([oa])(s?)\\b", "$1$2$3");
+		return t;
+	}
+
+	// ---------- pedido de presente do jogador ----------
+
+	/** Jogador pedindo algo de graça: "me dá 5 pães", "pode me dar um pão?", "queria uma maçã". */
+	private static final Pattern REQUEST = Pattern.compile(
+			"\\b(me da|me de|me dar|me daria|me dava|me arruma|me arranja|me empresta|me passa|me manda|me ve|me presenteia|"
+					+ "pode me dar|tem como me dar|consegue me dar|quero|queria|preciso de|precisava de|preciso|precisava)\\b");
+
+	/**
+	 * Item que o jogador está pedindo de presente (sem dar nada em troca), ou null.
+	 * Se a frase é uma troca ("X por Y"), não é pedido de presente: quem cuida é parse().
+	 */
+	public static Item askedGift(String text) {
+		if (text == null || text.isBlank() || parse(text) != null) return null;
+		String[] sentences = text.split("[.!?;\n]+");
+		for (int i = sentences.length - 1; i >= 0; i--) {
+			String n = " " + norm(sentences[i]) + " ";
+			Matcher m = REQUEST.matcher(n);
+			if (!m.find()) continue;
+			List<Item> items = findItems(n.substring(m.start()));
+			if (!items.isEmpty()) return items.get(0);
+		}
+		return null;
 	}
 
 	/** Palavras comuns que nunca devem ser lidas como item, mesmo parecidas ("seja" ~ "sela") */

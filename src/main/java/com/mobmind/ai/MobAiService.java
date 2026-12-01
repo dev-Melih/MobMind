@@ -2343,9 +2343,33 @@ public final class MobAiService {
 				// entrega de verdade esse item (o modelo pequeno às vezes esquece action=gift).
 				// Não vale no meio de uma negociação, para não confundir com a troca.
 				String key = mob.getUUID() + ":" + player.getUUID();
-				boolean tradeTalk = reply.barter() != null || PENDING_PROPOSALS.containsKey(key)
-						|| PtTrade.parse(lastUserText(mob.getUUID(), player.getUUID())) != null;
-				if (!tradeTalk) {
+				// (o "barter" que o modelo inventa é ignorado no pt: só conta proposta lida da fala do jogador)
+				String said = lastUserText(mob.getUUID(), player.getUUID());
+				PendingProposal pp = PENDING_PROPOSALS.get(key);
+				boolean freshProposal = pp != null && System.currentTimeMillis() - pp.timeMs() < PROPOSAL_TTL_MS;
+				boolean tradeTalk = PtTrade.parse(said) != null
+						|| (freshProposal && PtTrade.askedGift(said) == null);
+				GiftRequest request = GIFT_REQUESTS.get(key);
+				if (!tradeTalk && request != null) {
+					// O jogador pediu algo de presente: se o mob aceitou (na fala ou com action gift), entrega o pedido
+					boolean yes = "gift".equals(wanted) || PtTrade.offersSomething(reply.say())
+							|| PtTrade.accepted(reply.say(), false);
+					if (yes && !"attack".equals(wanted) && !"flee".equals(wanted)) {
+						List<ItemCatalog.MatchedItem> m = toMatched(List.of(request.item()));
+						if (!m.isEmpty()) {
+							giftItem = m.get(0).item();
+							giftCount = m.get(0).count();
+						}
+						MobMindMod.LOGGER.info("[MobMind] pedido de presente aceito ({}) → action gift", request.item());
+						wanted = "gift";
+						GIFT_REQUESTS.remove(key);
+					} else if (request.repliesLeft() <= 1) {
+						GIFT_REQUESTS.remove(key);
+					} else {
+						GIFT_REQUESTS.put(key, new GiftRequest(request.item(), request.repliesLeft() - 1));
+					}
+				}
+				if (!tradeTalk && giftItem == null) {
 					PtTrade.Item offered = PtTrade.offeredItem(reply.say());
 					if (offered != null) {
 						List<ItemCatalog.MatchedItem> m = toMatched(List.of(offered));
@@ -2794,6 +2818,7 @@ public final class MobAiService {
 			}
 		}
 		PtTrade.Proposal tradeProp = currentProposal(player, mob, userText);
+		PtTrade.Item giftReq = tradeProp == null ? noteGiftRequest(mob, player, userText) : null;
 		String situation = PromptPt.situation(new PromptPt.Situation(
 				player.getGameProfile().name(), isFemaleSkin(player), friendship, player.isCreative(),
 				mob.getHealth(), mob.getMaxHealth(),
@@ -2803,6 +2828,11 @@ public final class MobAiService {
 				+ (tradeProp != null
 						? "- Proposta de troca do jogador: " + PtTrade.describe(tradeProp)
 								+ ". Se aceitar, diga \"fechado\"; se não, diga \"não\" ou faça outra oferta.\n"
+						: "")
+				+ (giftReq != null
+						? "- O jogador te pede de presente (sem troca): " + giftReq.count() + " "
+								+ giftReq.id().replace("minecraft:", "").replace('_', ' ')
+								+ ". Se quiser dar, action gift e diga \"toma\"; se não, diga \"não\".\n"
 						: "");
 
 		List<OpenAiClient.ChatMessage> messages = new ArrayList<>();
@@ -2824,6 +2854,29 @@ public final class MobAiService {
 		// O histórico guarda só a fala, sem a situação (mantém o começo do pedido igual entre mensagens)
 		PENDING.put(mob.getUUID() + ":" + playerId, userText);
 		return messages;
+	}
+
+	/**
+	 * Fork pt-BR: pedido de presente do jogador ("me dá 5 pães"). Vale para a resposta a esse pedido
+	 * e para a seguinte (o mob pode aceitar só depois: "então você vai me dar o pão?" → "fechado").
+	 */
+	private record GiftRequest(PtTrade.Item item, int repliesLeft) {}
+	private static final Map<String, GiftRequest> GIFT_REQUESTS = new ConcurrentHashMap<>();
+
+	/** Pedido de presente valendo agora (da fala atual ou o anterior ainda pendente). Chamado ao montar o pedido. */
+	private static PtTrade.Item noteGiftRequest(Mob mob, ServerPlayer player, String userText) {
+		String key = mob.getUUID() + ":" + player.getUUID();
+		PtTrade.Item asked = PtTrade.askedGift(userText);
+		GiftRequest pending = GIFT_REQUESTS.get(key);
+		if (asked != null) {
+			// "vai me dar o pão?" repete o pedido anterior sem a quantidade: mantém os 5 pães
+			if (pending != null && pending.item().id().equals(asked.id()) && asked.count() == 1) {
+				asked = pending.item();
+			}
+			GIFT_REQUESTS.put(key, new GiftRequest(asked, 2));
+			return asked;
+		}
+		return pending != null ? pending.item() : null;
 	}
 
 	/** Fork pt-BR: última proposta de troca de cada jogador para cada mob, válida por 3 minutos */

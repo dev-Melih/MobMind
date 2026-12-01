@@ -1,5 +1,16 @@
 # MobMind Changelog
 
+## [fork pt-BR] Pedir presente funciona
+
+### Corrigido
+- Pedir um item de presente ("me dá 5 pães", "pode me dar uma maçã?") e o mob aceitar ("tá bom",
+  "pode ser", "fechado") agora entrega o item. Antes só entregava se o mob dissesse "toma" ou marcasse
+  a ação de presente, e o modelo pequeno quase nunca fazia isso.
+- O pedido vale para a resposta seguinte também ("então você vai me dar o pão?" → "fechado"),
+  mantendo a quantidade pedida antes.
+- Diminutivos reconhecidos nos itens ("pãezinhos", "ossinhos", "maçãzinhas").
+- A "troca" que o modelo às vezes inventa sozinho não bloqueia mais o presente.
+
 ## [fork pt-BR] Conversa mais confortável: mob parado, mira de longe, presentes
 
 ### Adicionado
