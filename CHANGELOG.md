@@ -1,5 +1,24 @@
 # MobMind Changelog
 
+## [fork pt-BR] Mobs mais espertos: memória, afinidade, contexto do mundo e cache
+
+### Adicionado
+- **Memória de longo prazo**: cada mob lembra o que aconteceu com cada jogador (trocas, presentes
+  dados e recebidos, ataques, vandalismo, tentativas de enganar), com data relativa ("ontem", "há 3 dias").
+  Até 8 lembranças por mob/jogador, salvas em `mobmind.json` (chave `memories`).
+- **Contexto do mundo em português**: fase do dia (avisa quando está escurecendo), dia do jogo, tempo
+  (chuva, neve, tempestade), bioma, vida/fome/armadura do jogador, item na mão, monstros num raio de
+  16 blocos e o estado do próprio mob (na água, pegando fogo, montado).
+- Log `[MobMind][cache]` com uma impressão digital de cada mensagem do pedido, e o log `[perf]` agora
+  mostra quantos tokens vieram do cache do Ollama.
+
+### Mudado
+- **Afinidade conferida pelo mod**: gentileza nunca baixa a amizade, ofensa ou ameaça sempre baixa,
+  conversa normal (negociar, perguntar) varia no máximo de -1 a +3.
+- **Histórico em blocos**: a janela de conversa enviada à IA anda de 4 em 4 mensagens em vez de 2 em 2,
+  então o começo do pedido se repete e o Ollama reaproveita o que já leu (cerca de metade das falas
+  deixa de reler o histórico).
+
 ## [fork pt-BR] Cancelar gravação e reconhecimento de itens mais robusto
 
 ### Adicionado

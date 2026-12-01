@@ -986,6 +986,8 @@ public final class MobAiService {
 		Long last = LAST_GIFT_REACT.get(mob.getUUID());
 		if (last != null && now - last < 5000) return; // 5秒冷却
 		LAST_GIFT_REACT.put(mob.getUUID(), now);
+		com.mobmind.state.MobMemory.add(mob.getUUID(), playerId,
+				"Me deu de presente " + count + " " + itemName, MobMindState.gameDay(mob));
 		respond(player, mob, isEnglishUi(playerId)
 				? "(Player " + player.getGameProfile().name() + " gave you " + count + " " + itemName + "(s). You accepted it. Express thanks or happiness in character)"
 				: "（玩家" + player.getGameProfile().name() + "送给你" + count + "个" + itemName + "，你收下了。用符合你性格的方式表达感谢或开心）", false);
@@ -1639,6 +1641,8 @@ public final class MobAiService {
 
 	public static void notifyBarterCompleted(ServerPlayer player, Mob mob, String giveDesc, String takeDesc) {
 		java.util.UUID playerId = player.getUUID();
+		com.mobmind.state.MobMemory.add(mob.getUUID(), playerId,
+				"Trocou comigo: me deu " + giveDesc + " e levou " + takeDesc, MobMindState.gameDay(mob));
 		respond(player, mob, isEnglishUi(playerId)
 				? "(The player threw " + giveDesc + " to you as agreed, and you handed " + takeDesc + " to the player. The trade is complete. Respond in your own style)"
 				: "（玩家按约定把 " + giveDesc + " 扔给了你，你把 " + takeDesc + " 交给了玩家。交易完成，用你自己的风格回应一句）", false);
@@ -2164,6 +2168,8 @@ public final class MobAiService {
 	/** 玩家在以物易物中欺骗生物：给错物品/给错药水类型，生物发怒攻击 */
 	public static void onPlayerCheatedBarter(Mob mob, ServerPlayer player, String expectedDesc, String actualDesc) {
 		java.util.UUID playerId = player.getUUID();
+		com.mobmind.state.MobMemory.add(mob.getUUID(), playerId,
+				"Tentou me enganar numa troca (combinou " + expectedDesc + ", jogou " + actualDesc + ")", MobMindState.gameDay(mob));
 		MobMindState.adjustFriendship(mob, playerId, -25);
 		long gameTime = mob.level().getLevelData().getGameTime();
 		MobMindState.provoke(mob, playerId, gameTime + 12000); // 激怒10分钟
@@ -2301,7 +2307,17 @@ public final class MobAiService {
 	private static void finish(MinecraftServer server, ServerPlayer player, Mob mob,
 							   Personality persona, ParsedReply reply, boolean applyActions) {
 		if (!mob.isAlive()) return;
-		int friendship = MobMindState.adjustFriendship(mob, player.getUUID(), reply.friendshipDelta());
+		int delta = reply.friendshipDelta();
+		if (isPortugueseUi(player.getUUID())) {
+			// Fork pt-BR: o modelo pequeno erra o sinal (baixa a amizade com "por favor"); o mod confere
+			String said = lastUserText(mob.getUUID(), player.getUUID());
+			int checked = AffinityPt.adjust(delta, said);
+			if (checked != delta) {
+				MobMindMod.LOGGER.info("[MobMind] amizade: IA sugeriu {} → aplicado {} ({})", delta, checked, AffinityPt.tone(said));
+			}
+			delta = checked;
+		}
+		int friendship = MobMindState.adjustFriendship(mob, player.getUUID(), delta);
 		String action = "none";
 		if (applyActions) {
 			action = BehaviorActions.apply(mob, player, reply.action());
@@ -2697,12 +2713,12 @@ public final class MobAiService {
 		} else if (PersonaRegistry.hasBabyPersona(mob)) {
 			traits.append(PromptPt.TRAIT_GROWN).append('\n');
 		}
+		// Lembranças de longo prazo: mudam pouco (troca, ataque, presente), então ficam na parte fixa
+		String memories = com.mobmind.state.MobMemory.describe(mob.getUUID(), playerId, MobMindState.gameDay(mob));
 		String system = PromptPt.system(personaText, PersonalityGenerator.generateEnglishName(mob.getUUID()),
-				persona.sociability, persona.temper, persona.humor, traits.toString());
+				persona.sociability, persona.temper, persona.humor, traits.toString(), memories);
 
 		// ----- parte que muda -----
-		long dayTime = level.getOverworldClockTime() % 24000;
-		boolean night = dayTime >= 13000 && dayTime <= 23000;
 		var mainHand = player.getMainHandItem();
 		String holding = mainHand.isEmpty() || mainHand.getItem() == net.minecraft.world.item.Items.AIR
 				? "nada (mão vazia)" : getEnglishItemName(mainHand);
@@ -2729,10 +2745,9 @@ public final class MobAiService {
 		PtTrade.Proposal tradeProp = currentProposal(player, mob, userText);
 		String situation = PromptPt.situation(new PromptPt.Situation(
 				player.getGameProfile().name(), isFemaleSkin(player), friendship, player.isCreative(),
-				mob.getHealth(), mob.getMaxHealth(), night,
-				PromptPt.weather(level.isThundering(), level.isRaining()),
+				mob.getHealth(), mob.getMaxHealth(),
+				com.mobmind.util.WorldSensePt.describe(mob, player),
 				holding, mob.getTarget() == player,
-				EnvironmentSense.describe(mob, true),
 				grudges, creativeTaunt, offers))
 				+ (tradeProp != null
 						? "- Proposta de troca do jogador: " + PtTrade.describe(tradeProp)
@@ -2741,10 +2756,16 @@ public final class MobAiService {
 
 		List<OpenAiClient.ChatMessage> messages = new ArrayList<>();
 		messages.add(new OpenAiClient.ChatMessage("system", system));
-		List<MobMindState.ConversationEntry> history = MobMindState.getRecentConversationHistory(
-				mob.getUUID(), playerId, memoryLimit());
-		if (history != null) {
-			for (MobMindState.ConversationEntry entry : history) {
+		// Janela do histórico anda em blocos (PromptPt.historyStart): o começo do pedido se repete
+		// por várias falas e o Ollama reaproveita o que já leu em vez de reler tudo
+		List<MobMindState.ConversationEntry> history = MobMindState.getConversationHistory(mob.getUUID(), playerId);
+		if (history != null && !history.isEmpty()) {
+			List<MobMindState.ConversationEntry> copy;
+			synchronized (history) {
+				copy = new ArrayList<>(history);
+			}
+			for (int i = PromptPt.historyStart(copy.size(), memoryLimit()); i < copy.size(); i++) {
+				MobMindState.ConversationEntry entry = copy.get(i);
 				messages.add(new OpenAiClient.ChatMessage(entry.role(), entry.content()));
 			}
 		}
@@ -2826,7 +2847,7 @@ public final class MobAiService {
 			return;
 		}
 		MobMindState.recordConversation(entityId, playerId, role, content);
-		MobMindState.trimConversationHistory(entityId, playerId, memoryLimit());
+		MobMindState.trimConversationHistoryChunked(entityId, playerId, memoryLimit());
 	}
 
 	private static final Map<String, String> PENDING = new ConcurrentHashMap<>();

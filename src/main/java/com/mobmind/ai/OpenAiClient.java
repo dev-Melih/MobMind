@@ -78,6 +78,7 @@ public final class OpenAiClient {
 			arr.add(o);
 		}
 		body.add("messages", arr);
+		logPrefixFingerprint(messages);
 
 		// 构造原生端点 URL：从归一化端点 http://127.0.0.1:11434/v1 去掉 /v1 得到 http://127.0.0.1:11434
 		String base = cfg.normalizedEndpoint();
@@ -204,17 +205,34 @@ public final class OpenAiClient {
 	private static void logOllamaMetrics(JsonObject json, long totalMs) {
 		try {
 			long promptTokens = longField(json, "prompt_eval_count");
+			long cachedTokens = longField(json, "prompt_eval_cached_count");
 			long promptNs = longField(json, "prompt_eval_duration");
 			long genTokens = longField(json, "eval_count");
 			long genNs = longField(json, "eval_duration");
 			long loadNs = longField(json, "load_duration");
-			MobMindMod.LOGGER.info("[MobMind][perf] total={}ms | load={}ms | leitura: {} tokens em {}ms ({} t/s) | geracao: {} tokens em {}ms ({} t/s)",
+			// Ollama recente: prompt_eval_count = pedido inteiro; prompt_eval_cached_count = parte reaproveitada do cache
+			long readTokens = Math.max(0, promptTokens - cachedTokens);
+			MobMindMod.LOGGER.info("[MobMind][perf] total={}ms | load={}ms | leitura: {} tokens ({} do cache, {} lidos) em {}ms ({} t/s) | geracao: {} tokens em {}ms ({} t/s)",
 					totalMs, loadNs / 1_000_000,
-					promptTokens, promptNs / 1_000_000, rate(promptTokens, promptNs),
+					promptTokens, cachedTokens, readTokens, promptNs / 1_000_000, rate(readTokens, promptNs),
 					genTokens, genNs / 1_000_000, rate(genTokens, genNs));
 		} catch (Exception ignored) {
 			// métricas são só informativas
 		}
+	}
+
+	/**
+	 * Uma linha curta por pedido com uma "impressão digital" de cada mensagem (papel, tamanho, hash).
+	 * Comparando dois pedidos seguidos dá para ver onde o começo mudou e por que o cache não foi usado.
+	 */
+	private static void logPrefixFingerprint(List<ChatMessage> messages) {
+		StringBuilder sb = new StringBuilder("[MobMind][cache] ");
+		for (ChatMessage m : messages) {
+			String c = m.content() == null ? "" : m.content();
+			sb.append(m.role().charAt(0)).append(c.length()).append('#')
+					.append(Integer.toHexString(c.hashCode() & 0xffff)).append(' ');
+		}
+		MobMindMod.LOGGER.info(sb.toString().trim());
 	}
 
 	private static long longField(JsonObject json, String key) {

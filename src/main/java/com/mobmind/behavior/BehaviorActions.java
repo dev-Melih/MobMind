@@ -51,7 +51,12 @@ public final class BehaviorActions {
 				if (MobMindState.hasActiveBarterDeal(mob, player.getUUID())) {
 					return "none";
 				}
-				dropGiftFor(mob, player);
+				ItemStack given = dropGiftFor(mob, player);
+				if (given != null && !given.isEmpty()) {
+					com.mobmind.state.MobMemory.add(mob.getUUID(), player.getUUID(),
+							"Eu dei a ele de presente " + given.getCount() + " " + given.getHoverName().getString(),
+							com.mobmind.state.MobMindState.gameDay(mob));
+				}
 			}
 			case "attack" -> {
 				if (mob instanceof Monster || mob instanceof NeutralMob) {

@@ -31,11 +31,21 @@ public final class PromptPt {
 			- barter: quando você ACEITA uma troca de item por item: {"gives":[{"name":"emerald","count":3}],"takes":[{"name":"bone","count":5}]}. gives = o que o jogador te dá; takes = o que você devolve (de 1 a 16). Você só entrega depois que o jogador jogar os itens aos seus pés. Sem barter = não aceitou.
 			- Ao aceitar uma troca, diga "fechado" ou "combinado" na fala. Ao recusar, diga "não".
 			- Nomes de itens nos campos do JSON SEMPRE em inglês (ex.: "rotten flesh", "iron ingot").
+			- Use a situação e as lembranças quando fizer sentido (escurecendo, monstros perto, jogador ferido, trocas antigas), sem repetir o mesmo comentário toda hora.
 			""";
 
 	/** Pedido fixo (system) para este mob individual. */
 	public static String system(String personaText, String name, int sociability, int temper, int humor,
 								String staticTraits) {
+		return system(personaText, name, sociability, temper, humor, staticTraits, null);
+	}
+
+	/**
+	 * Pedido fixo (system) para este mob e este jogador. As lembranças mudam raramente
+	 * (uma troca, um ataque, um presente), então quase sempre o começo do pedido se repete.
+	 */
+	public static String system(String personaText, String name, int sociability, int temper, int humor,
+								String staticTraits, String memories) {
 		StringBuilder sb = new StringBuilder(1200);
 		sb.append("Você é um mob do Minecraft conversando com um jogador. Nunca diga que é uma IA.\n");
 		sb.append("[QUEM VOCÊ É]\n");
@@ -47,7 +57,29 @@ public final class PromptPt {
 			sb.append('\n').append(staticTraits.strip());
 		}
 		sb.append('\n').append(RULES.strip());
+		if (memories != null && !memories.isBlank()) {
+			sb.append("\n[O QUE VOCÊ LEMBRA DESTE JOGADOR] (do mais antigo ao mais recente)\n").append(memories.strip());
+		}
 		return sb.toString();
+	}
+
+	// ---------- janela do histórico (para o cache do Ollama) ----------
+
+	/** De quantas em quantas mensagens a janela do histórico anda (sempre par: fala + resposta). */
+	public static int historyStep(int maxMessages) {
+		return Math.max(2, (maxMessages / 2) & ~1);
+	}
+
+	/**
+	 * Onde começa a parte do histórico enviada à IA. Em vez de deslizar 2 mensagens a cada fala
+	 * (o que muda o começo do pedido sempre e obriga o Ollama a reler tudo), a janela anda em blocos:
+	 * o começo fica igual por várias falas seguidas e o Ollama reaproveita o que já leu.
+	 * Mostra entre (max - passo) e max mensagens.
+	 */
+	public static int historyStart(int size, int maxMessages) {
+		if (size <= maxMessages) return 0;
+		int step = historyStep(maxMessages);
+		return ((size - maxMessages + step - 1) / step) * step;
 	}
 
 	/** Texto genérico quando o mob não tem personalidade própria. */
@@ -78,9 +110,10 @@ public final class PromptPt {
 		return "melhor amigo";
 	}
 
+	/** world: linhas prontas sobre hora, tempo, lugar, jogador e perigos (ver WorldSensePt). */
 	public record Situation(String playerName, boolean playerLooksFemale, int friendship, boolean creative,
-							float health, float maxHealth, boolean night, String weather,
-							String playerHolding, boolean attackingPlayer, String surroundings,
+							float health, float maxHealth, String world,
+							String playerHolding, boolean attackingPlayer,
 							List<String> grudges, boolean creativeTaunt, List<String> offers) {}
 
 	public static String situation(Situation s) {
@@ -91,12 +124,10 @@ public final class PromptPt {
 				.append(", amizade ").append(s.friendship()).append("/100 (").append(relation(s.friendship())).append(")")
 				.append(", modo ").append(s.creative() ? "criativo (você não consegue feri-lo)" : "sobrevivência").append(".\n");
 		sb.append("- Sua vida ").append(Math.round(s.health())).append('/').append(Math.round(s.maxHealth()))
-				.append(", ").append(s.night() ? "noite" : "dia")
-				.append(", tempo ").append(s.weather()).append(".\n");
-		sb.append("- Jogador segura: ").append(s.playerHolding()).append(". Você está atacando ele: ")
+				.append(". Jogador segura: ").append(s.playerHolding()).append(". Você está atacando ele: ")
 				.append(s.attackingPlayer() ? "sim" : "não").append(".\n");
-		if (s.surroundings() != null && !s.surroundings().isBlank()) {
-			sb.append("- Ao redor: ").append(s.surroundings().strip()).append('\n');
+		if (s.world() != null && !s.world().isBlank()) {
+			sb.append(s.world().strip()).append('\n');
 		}
 		if (s.grudges() != null && !s.grudges().isEmpty()) {
 			sb.append("- Você guarda rancor porque ele: ").append(String.join("; ", s.grudges()))

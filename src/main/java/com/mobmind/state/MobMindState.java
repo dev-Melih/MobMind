@@ -756,6 +756,31 @@ public final class MobMindState {
 		GRUDGES.computeIfAbsent(mob.getUUID(), k -> new ConcurrentHashMap<>())
 				.computeIfAbsent(playerId, k -> new java.util.concurrent.CopyOnWriteArrayList<>())
 				.add(new Grudge(description, expireGameTime));
+		// Fork pt-BR: a mágoa expira, mas o mob continua lembrando do que aconteceu
+		MobMemory.add(mob.getUUID(), playerId, com.mobmind.ai.PromptPt.translateGrudge(description), gameDay(mob));
+	}
+
+	/** Dia do jogo (1, 2, 3...) para datar as lembranças. */
+	public static long gameDay(Mob mob) {
+		try {
+			return mob.level().getOverworldClockTime() / 24000L + 1;
+		} catch (Exception e) {
+			return 1;
+		}
+	}
+
+	/** Conversa salva em blocos: ver PromptPt.historyStart (mantém o começo do pedido igual para o cache). */
+	public static void trimConversationHistoryChunked(UUID entityId, UUID playerId, int maxShown) {
+		Map<UUID, List<ConversationEntry>> map = CONVERSATION_HISTORY.get(entityId);
+		if (map == null) return;
+		List<ConversationEntry> list = map.get(playerId);
+		if (list == null) return;
+		int step = com.mobmind.ai.PromptPt.historyStep(maxShown);
+		synchronized (list) {
+			while (list.size() > maxShown + step) {
+				list.subList(0, step).clear();
+			}
+		}
 	}
 
 	/** 获取对某玩家的活跃怨恨列表（自动过滤过期的） */
@@ -918,6 +943,9 @@ public final class MobMindState {
 				}
 			}
 		}
+		if (root.has("memories")) {
+			MobMemory.fromJson(root.get("memories"));
+		}
 		if (root.has("playerPlaced")) {
 			try {
 				for (var e : root.getAsJsonArray("playerPlaced")) {
@@ -975,6 +1003,7 @@ public final class MobMindState {
 		com.google.gson.JsonArray pp = new com.google.gson.JsonArray();
 		PLAYER_PLACED.forEach(pp::add);
 		root.add("playerPlaced", pp);
+		root.add("memories", MobMemory.toJson());
 		try {
 			Path tmp = saveFile.resolveSibling("mobmind.json.tmp");
 			try (Writer w = Files.newBufferedWriter(tmp)) {
@@ -1002,6 +1031,7 @@ public final class MobMindState {
 		STORED_FOOD.clear();
 		GLOW_UNTIL.clear();
 		PLAYER_PLACED.clear();
+		MobMemory.clear();
 		saveFile = null;
 	}
 
