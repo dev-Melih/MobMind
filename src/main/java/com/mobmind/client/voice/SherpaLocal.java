@@ -12,6 +12,7 @@ import com.k2fsa.sherpa.onnx.OfflineTtsConfig;
 import com.k2fsa.sherpa.onnx.OfflineTtsKokoroModelConfig;
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig;
 import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig;
+import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig;
 import com.mobmind.MobMindMod;
 import com.mobmind.config.MobMindConfig;
 import com.mobmind.voice.LocalVoice;
@@ -59,27 +60,49 @@ public final class SherpaLocal {
 	}
 
 	private static OfflineRecognizer recognizer(MobMindConfig cfg) {
-		String key = cfg.sttModelDir + "|" + cfg.voiceThreads;
+		String kind = LocalVoice.sttKind(cfg);
+		String key = cfg.sttModelDir + "|" + cfg.voiceThreads + "|" + kind + "|" + LocalVoice.whisperLanguage(cfg);
 		if (recognizer != null && key.equals(loadedSttKey)) return recognizer;
 		if (sttInitFailed && key.equals(loadedSttKey)) return null;
 		synchronized (SherpaLocal.class) {
 			if (recognizer != null && key.equals(loadedSttKey)) return recognizer;
 			try {
-				Path model = LocalVoice.senseVoiceModel(cfg);
-				Path tokens = LocalVoice.senseVoiceTokens(cfg);
-				if (model == null || tokens == null) return null;
+				OfflineModelConfig modelCfg;
+				if ("whisper".equals(kind)) {
+					// Fork pt-BR: Whisper multilíngue (entende português)
+					Path enc = LocalVoice.whisperEncoder(cfg);
+					Path dec = LocalVoice.whisperDecoder(cfg);
+					Path tokens = LocalVoice.whisperTokens(cfg);
+					if (enc == null || dec == null || tokens == null) return null;
+					OfflineWhisperModelConfig whisper = OfflineWhisperModelConfig.builder()
+							.setEncoder(enc.toString())
+							.setDecoder(dec.toString())
+							.setLanguage(LocalVoice.whisperLanguage(cfg))
+							.setTask("transcribe")
+							.build();
+					modelCfg = OfflineModelConfig.builder()
+							.setWhisper(whisper)
+							.setTokens(tokens.toString())
+							.setNumThreads(Math.max(1, cfg.voiceThreads))
+							.setDebug(false)
+							.build();
+				} else {
+					Path model = LocalVoice.senseVoiceModel(cfg);
+					Path tokens = LocalVoice.senseVoiceTokens(cfg);
+					if (model == null || tokens == null) return null;
 
-				OfflineSenseVoiceModelConfig senseVoice = OfflineSenseVoiceModelConfig.builder()
-						.setModel(model.toString())
-						.setLanguage(cfg.sttLanguage == null || cfg.sttLanguage.isBlank() ? "auto" : cfg.sttLanguage)
-						.setInverseTextNormalization(true)
-						.build();
-				OfflineModelConfig modelCfg = OfflineModelConfig.builder()
-						.setSenseVoice(senseVoice)
-						.setTokens(tokens.toString())
-						.setNumThreads(Math.max(1, cfg.voiceThreads))
-						.setDebug(false)
-						.build();
+					OfflineSenseVoiceModelConfig senseVoice = OfflineSenseVoiceModelConfig.builder()
+							.setModel(model.toString())
+							.setLanguage(cfg.sttLanguage == null || cfg.sttLanguage.isBlank() ? "auto" : cfg.sttLanguage)
+							.setInverseTextNormalization(true)
+							.build();
+					modelCfg = OfflineModelConfig.builder()
+							.setSenseVoice(senseVoice)
+							.setTokens(tokens.toString())
+							.setNumThreads(Math.max(1, cfg.voiceThreads))
+							.setDebug(false)
+							.build();
+				}
 				FeatureConfig feats = FeatureConfig.builder()
 						.setSampleRate(16000)
 						.setFeatureDim(80)
@@ -95,7 +118,8 @@ public final class SherpaLocal {
 				recognizer = r;
 				loadedSttKey = key;
 				sttInitFailed = false;
-				MobMindMod.LOGGER.info("[MobMind] SenseVoice model resident loaded ({}ms)", System.currentTimeMillis() - t0);
+				MobMindMod.LOGGER.info("[MobMind] STT model ({}, lang='{}') resident loaded ({}ms)",
+						kind, LocalVoice.whisperLanguage(cfg), System.currentTimeMillis() - t0);
 				return r;
 			} catch (Throwable t) {
 				sttInitFailed = true;
@@ -115,13 +139,18 @@ public final class SherpaLocal {
 
 	/** 合成语音，返回 GeneratedAudio（采样 + 采样率），失败返回 null */
 	public static GeneratedAudio synth(MobMindConfig cfg, int voiceId, String text) {
+		return synth(cfg, voiceId, text, (float) cfg.ttsSpeed);
+	}
+
+	/** Fork pt-BR: síntese com velocidade escolhida (variação por mob em modelos de uma voz) */
+	public static GeneratedAudio synth(MobMindConfig cfg, int voiceId, String text, float speed) {
 		OfflineTts engine = tts(cfg);
 		if (engine == null) return null;
 		int count = Math.max(1, LocalVoice.voiceCount(cfg));
 		int sid = Math.floorMod(voiceId, count);
 		synchronized (engine) {
 			try {
-				return engine.generate(text, sid, (float) cfg.ttsSpeed);
+				return engine.generate(text, sid, speed);
 			} catch (Throwable t) {
 				MobMindMod.LOGGER.warn("[MobMind] JNI synthesis failed: {}", t.getMessage());
 				return null;

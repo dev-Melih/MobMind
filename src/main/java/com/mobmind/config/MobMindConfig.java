@@ -76,6 +76,8 @@ public class MobMindConfig {
 	public String ttsVoicePool = "";
 	/** TTS 语速，越大越快 */
 	public double ttsSpeed = 1.15;
+	/** Fork pt-BR: com modelos de uma voz só (Piper), varia um pouco a velocidade por mob */
+	public boolean ttsVaryPerMob = true;
 	/** 本地引擎推理线程数 */
 	public int voiceThreads = 2;
 	/** 偏好的麦克风名称（空 = 系统默认） */

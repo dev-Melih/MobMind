@@ -140,8 +140,8 @@ public final class VoiceManager {
 			String text = SherpaLocal.transcribe(cfg, wavToFloat(wav));
 			if (text != null) return text;
 		}
-		// 2) exe 进程调用
-		if (LocalVoice.isSttReady(cfg)) {
+		// 2) exe 进程调用（só se o executável existir; a biblioteca embutida não precisa dele）
+		if (LocalVoice.isSttExeReady(cfg)) {
 			Path tmp = SherpaEngine.tempDir().resolve("stt-" + java.util.UUID.randomUUID() + ".wav");
 			try {
 				java.nio.file.Files.write(tmp, wav);

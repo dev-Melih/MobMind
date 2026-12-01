@@ -1,5 +1,17 @@
 # MobMind Changelog
 
+## [fork pt-BR] Voz em português
+
+### Adicionado
+- **Reconhecimento Whisper** (entende português), na biblioteca embutida e no executável. Detecta sozinho a pasta `sherpa-onnx-whisper-*`, prefere os arquivos `int8` e usa o idioma do jogo (pt_br → "pt"); `sttLanguage` diferente de "zh" tem prioridade.
+- **Filtro de alucinações do Whisper**: descarta "Legendas pela comunidade Amara.org", "Obrigado por assistir" etc. e remove anotações como [Música].
+- **Variação de voz por mob** (`ttsVaryPerMob`): com modelos Piper (uma voz só), cada mob fala numa velocidade levemente diferente e estável.
+- Guia `docs/VOZ-PT.md` com links e passo a passo.
+
+### Alterado
+- A biblioteca embutida não exige mais os executáveis do sherpa-onnx: basta a pasta do modelo. O executável vira alternativa opcional.
+- Reticências viram vírgula normal (não a vírgula chinesa) em texto não chinês, antes da síntese.
+
 ## [fork pt-BR] Otimização 2 — pedido compacto em português
 
 ### Adicionado

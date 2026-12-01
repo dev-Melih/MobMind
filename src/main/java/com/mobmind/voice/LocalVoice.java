@@ -78,8 +78,89 @@ public final class LocalVoice {
 		return Files.isRegularFile(p) ? p : null;
 	}
 
+	// ---------- Fork pt-BR: Whisper (entende português) ----------
+
+	/**
+	 * Tipo do modelo de reconhecimento na pasta: "whisper", "sensevoice" ou null.
+	 * Whisper (pasta sherpa-onnx-whisper-*): arquivos *-encoder.onnx, *-decoder.onnx e *-tokens.txt.
+	 */
+	public static String sttKind(MobMindConfig cfg) {
+		if (whisperEncoder(cfg) != null && whisperDecoder(cfg) != null && whisperTokens(cfg) != null) return "whisper";
+		if (senseVoiceModel(cfg) != null && senseVoiceTokens(cfg) != null) return "sensevoice";
+		return null;
+	}
+
+	public static Path whisperEncoder(MobMindConfig cfg) {
+		return findModelFile(cfg.sttModelDir, "encoder");
+	}
+
+	public static Path whisperDecoder(MobMindConfig cfg) {
+		return findModelFile(cfg.sttModelDir, "decoder");
+	}
+
+	/** tokens do Whisper: "tiny-tokens.txt", "base-tokens.txt"... (ou tokens.txt se houver encoder/decoder) */
+	public static Path whisperTokens(MobMindConfig cfg) {
+		if (cfg.sttModelDir == null || cfg.sttModelDir.isBlank()) return null;
+		Path dir = Path.of(cfg.sttModelDir);
+		if (!Files.isDirectory(dir)) return null;
+		try (Stream<Path> s = Files.list(dir)) {
+			return s.filter(p -> p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith("tokens.txt"))
+					.sorted()
+					.findFirst().orElse(null);
+		} catch (IOException e) {
+			return null;
+		}
+	}
+
+	/** Procura "*<part>*.onnx" na pasta, preferindo a versão int8 (menor e mais rápida no processador). */
+	private static Path findModelFile(String dirStr, String part) {
+		if (dirStr == null || dirStr.isBlank()) return null;
+		Path dir = Path.of(dirStr);
+		if (!Files.isDirectory(dir)) return null;
+		try (Stream<Path> s = Files.list(dir)) {
+			java.util.List<Path> found = s.filter(p -> {
+				String n = p.getFileName().toString().toLowerCase(Locale.ROOT);
+				return n.endsWith(".onnx") && n.contains(part);
+			}).sorted().toList();
+			for (Path p : found) {
+				if (p.getFileName().toString().toLowerCase(Locale.ROOT).contains("int8")) return p;
+			}
+			return found.isEmpty() ? null : found.get(0);
+		} catch (IOException e) {
+			return null;
+		}
+	}
+
+	/** Idioma do jogo informado pelo cliente (ex.: "pt_br"); usado para escolher o idioma do Whisper. */
+	private static volatile String clientLanguage;
+
+	public static void setClientLanguage(String languageCode) {
+		clientLanguage = languageCode;
+	}
+
+	/**
+	 * Idioma para o Whisper: sttLanguage da configuração se o usuário mudou do padrão ("zh");
+	 * senão o idioma do jogo (pt_br → "pt"); senão vazio = Whisper detecta sozinho.
+	 */
+	public static String whisperLanguage(MobMindConfig cfg) {
+		String configured = cfg.sttLanguage == null ? "" : cfg.sttLanguage.trim().toLowerCase(Locale.ROOT);
+		if (!configured.isEmpty() && !configured.equals("zh") && !configured.equals("auto")) return configured;
+		String lang = clientLanguage;
+		if (lang != null && lang.length() >= 2) {
+			String two = lang.substring(0, 2).toLowerCase(Locale.ROOT);
+			if (!two.equals("zh")) return two;
+		}
+		return configured.equals("zh") ? "zh" : "";
+	}
+
+	/** Modelo de reconhecimento pronto (basta para a biblioteca embutida; não precisa do .exe). */
 	public static boolean isSttReady(MobMindConfig cfg) {
-		return sttExe(cfg) != null && senseVoiceModel(cfg) != null && senseVoiceTokens(cfg) != null;
+		return sttKind(cfg) != null;
+	}
+
+	/** Modelo + executável sherpa-onnx-offline.exe (caminho alternativo por processo). */
+	public static boolean isSttExeReady(MobMindConfig cfg) {
+		return sttExe(cfg) != null && sttKind(cfg) != null;
 	}
 
 	// ---------- TTS 模型 ----------
@@ -132,8 +213,26 @@ public final class LocalVoice {
 		}
 	}
 
+	/** Modelo de voz pronto (basta para a biblioteca embutida; não precisa do .exe). */
 	public static boolean isTtsReady(MobMindConfig cfg) {
+		return ttsType(cfg) != null;
+	}
+
+	/** Modelo + executável sherpa-onnx-offline-tts.exe (caminho alternativo por processo). */
+	public static boolean isTtsExeReady(MobMindConfig cfg) {
 		return ttsExe(cfg) != null && ttsType(cfg) != null;
+	}
+
+	/**
+	 * Fork pt-BR: modelos Piper têm uma voz só. Para os mobs não soarem todos iguais,
+	 * cada mob ganha uma velocidade de fala um pouco diferente (estável, baseada no nome).
+	 * Modelos com várias vozes (kokoro, vctk...) não mudam: já usam vozes diferentes.
+	 */
+	public static float speedFor(MobMindConfig cfg, String mobKey) {
+		float base = (float) cfg.ttsSpeed;
+		if (!cfg.ttsVaryPerMob || voiceCount(cfg) > 1 || mobKey == null) return base;
+		float[] factors = {0.88f, 0.94f, 1.0f, 1.06f, 1.12f};
+		return base * factors[Math.floorMod(mobKey.hashCode(), factors.length)];
 	}
 
 	// ---------- 音色分配 ----------
@@ -212,7 +311,30 @@ public final class LocalVoice {
 	/** 清洗 SenseVoice 输出中的富文本标签，如 <|zh|><|HAPPY|> */
 	public static String sanitizeTranscript(String text) {
 		if (text == null) return "";
-		return text.replaceAll("<\\|[^|]*\\|>", "").replaceAll("\\s+", " ").trim();
+		String t = text.replaceAll("<\\|[^|]*\\|>", "").replaceAll("\\s+", " ").trim();
+		// Fork pt-BR: anotações do Whisper como [Música], (risos), [BLANK_AUDIO]
+		t = t.replaceAll("[\\[(][^\\])]{0,30}[\\])]", " ").replaceAll("\\s+", " ").trim();
+		if (isWhisperHallucination(t)) return "";
+		return t;
+	}
+
+	/**
+	 * Frases que o Whisper "inventa" em silêncio ou ruído (vêm de legendas de vídeos do treino).
+	 * Se a transcrição for só isso, é descartada (o jogador vê "não entendi, repita").
+	 */
+	private static final String[] WHISPER_HALLUCINATIONS = {
+			"amara.org", "legendas pela comunidade", "legendado por", "legendas por", "inscreva-se",
+			"obrigado por assistir", "obrigada por assistir", "não se esqueça de se inscrever",
+			"subtitles by", "thanks for watching", "thank you for watching", "please subscribe"
+	};
+
+	static boolean isWhisperHallucination(String t) {
+		String lower = t.toLowerCase(Locale.ROOT);
+		if (lower.isBlank()) return true;
+		for (String h : WHISPER_HALLUCINATIONS) {
+			if (lower.contains(h)) return true;
+		}
+		return false;
 	}
 
 	/**
@@ -232,7 +354,9 @@ public final class LocalVoice {
 		// 去掉括号内的情绪/语气标注，如 [开心]（叹气）（温柔地说）
 		t = t.replaceAll("[\\[\\(（【][^\\]\\)）】]{0,12}(?:说|道|笑|叹|气|开心|难过|生气|害怕|惊讶|平静|好奇|缓和|兴奋|温柔|冷冷|哭|笑)[^\\]\\)）】]{0,8}[\\]\\)）】]", " ");
 		// 省略号替换为停顿，避免被音素化成怪音
-		t = t.replaceAll("…{1,}|\\.{3,}", "，");
+		// Fork pt-BR: vírgula chinesa só em texto chinês; em português/inglês, vírgula normal
+		boolean cjk = t.codePoints().anyMatch(c -> c >= 0x4E00 && c <= 0x9FFF);
+		t = t.replaceAll("…{1,}|\\.{3,}", cjk ? "，" : ", ");
 		// 去掉 TTS 无法处理的符号
 		t = t.replaceAll("[~～#@^_|\\\\/<>【】\\[\\]{}「」『』\"'`]", " ");
 		t = t.replaceAll("\\s+", " ").trim();

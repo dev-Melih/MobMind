@@ -93,9 +93,11 @@ public class MobMindClient implements ClientModInitializer {
 
 		// 进入世界后后台预热本地语音模型，首次对话零等待
 		net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+			// Fork pt-BR: o Whisper usa o idioma do jogo; precisa saber antes de pré-carregar
+			String langCode = getCurrentLanguageCode();
+			LocalVoice.setClientLanguage(langCode);
 			SherpaLocal.prewarm(MobMindConfig.get());
 			// 同步客户端语言设置到服务端
-			String langCode = getCurrentLanguageCode();
 			if (langCode != null) {
 				sender.sendPacket(new com.mobmind.net.MobPackets.LanguagePayload(langCode));
 			}
@@ -131,22 +133,23 @@ public class MobMindClient implements ClientModInitializer {
 		if (speechText.isEmpty()) return;
 		boolean english = isEnglishUi();
 		int voiceId = LocalVoice.voiceIdForLocale(payload.voiceId(), cfg, english);
-		MobMindMod.LOGGER.info("[MobMind] TTS preparation: {} voice={} english={}", speechText, voiceId, english);
+		float speed = LocalVoice.speedFor(cfg, payload.mobName());
+		MobMindMod.LOGGER.info("[MobMind] TTS preparation: {} voice={} english={} speed={}", speechText, voiceId, english, speed);
 		if (LocalVoice.isTtsReady(cfg) && SherpaLocal.isTtsAvailable(cfg)) {
 			MobMindExecutor.runAsync(() -> {
 				long t0 = System.currentTimeMillis();
-				com.k2fsa.sherpa.onnx.GeneratedAudio audio = SherpaLocal.synth(cfg, voiceId, speechText);
+				com.k2fsa.sherpa.onnx.GeneratedAudio audio = SherpaLocal.synth(cfg, voiceId, speechText, speed);
 				long synthMs = System.currentTimeMillis() - t0;
 				MobMindMod.LOGGER.info("[MobMind] Local TTS synthesis {}ms", synthMs);
 				if (audio != null && audio.getSamples().length > 0) {
 					TtsPlayer.play(audio.getSamples(), audio.getSampleRate());
 				}
 			});
-		} else if (LocalVoice.isTtsReady(cfg)) {
+		} else if (LocalVoice.isTtsExeReady(cfg)) {
 			MobMindExecutor.runAsync(() -> {
 				try {
 					long t0 = System.currentTimeMillis();
-					java.nio.file.Path wav = SherpaEngine.synthesize(cfg, voiceId, speechText);
+					java.nio.file.Path wav = SherpaEngine.synthesize(cfg, voiceId, speechText, speed);
 					MobMindMod.LOGGER.info("[MobMind] exe TTS synthesis {}ms", System.currentTimeMillis() - t0);
 					if (wav != null) {
 						TtsPlayer.play(wav);

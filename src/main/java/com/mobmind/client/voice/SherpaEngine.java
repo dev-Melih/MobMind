@@ -36,16 +36,24 @@ public final class SherpaEngine {
 	/** 调用 SenseVoice 识别 WAV 文件，返回识别文本 */
 	public static String transcribe(MobMindConfig cfg, Path wavFile) throws IOException, InterruptedException {
 		Path exe = LocalVoice.sttExe(cfg);
-		Path model = LocalVoice.senseVoiceModel(cfg);
-		Path tokens = LocalVoice.senseVoiceTokens(cfg);
-		if (exe == null || model == null || tokens == null) {
-			throw new IOException("sherpa-onnx STT 未配置完整（引擎目录/SenseVoice 模型）");
+		String kind = LocalVoice.sttKind(cfg);
+		if (exe == null || kind == null) {
+			throw new IOException("sherpa-onnx STT não configurado (pasta do motor / modelo de reconhecimento)");
 		}
 
 		List<String> cmd = new ArrayList<>();
 		cmd.add(exe.toString());
-		cmd.add("--sense-voice-model=" + model);
-		cmd.add("--tokens=" + tokens);
+		if ("whisper".equals(kind)) {
+			// Fork pt-BR: Whisper multilíngue
+			cmd.add("--whisper-encoder=" + LocalVoice.whisperEncoder(cfg));
+			cmd.add("--whisper-decoder=" + LocalVoice.whisperDecoder(cfg));
+			cmd.add("--whisper-language=" + LocalVoice.whisperLanguage(cfg));
+			cmd.add("--whisper-task=transcribe");
+			cmd.add("--tokens=" + LocalVoice.whisperTokens(cfg));
+		} else {
+			cmd.add("--sense-voice-model=" + LocalVoice.senseVoiceModel(cfg));
+			cmd.add("--tokens=" + LocalVoice.senseVoiceTokens(cfg));
+		}
 		cmd.add("--num-threads=" + Math.max(1, cfg.voiceThreads));
 		cmd.add(wavFile.toString());
 
@@ -69,6 +77,11 @@ public final class SherpaEngine {
 
 	/** 调用本地 TTS 合成语音，返回生成的 WAV 文件路径；失败返回 null */
 	public static Path synthesize(MobMindConfig cfg, int voiceId, String text) throws IOException, InterruptedException {
+		return synthesize(cfg, voiceId, text, (float) cfg.ttsSpeed);
+	}
+
+	/** Fork pt-BR: síntese com velocidade escolhida (variação por mob em modelos de uma voz) */
+	public static Path synthesize(MobMindConfig cfg, int voiceId, String text, float speed) throws IOException, InterruptedException {
 		Path exe = LocalVoice.ttsExe(cfg);
 		String type = LocalVoice.ttsType(cfg);
 		if (exe == null || type == null) {
@@ -99,7 +112,7 @@ public final class SherpaEngine {
 		}
 
 		cmd.add("--sid=" + sid);
-		cmd.add("--speed=" + cfg.ttsSpeed);
+		cmd.add("--speed=" + speed);
 		cmd.add("--num-threads=" + Math.max(1, cfg.voiceThreads));
 		cmd.add("--output-filename=" + out);
 		cmd.add(text);
