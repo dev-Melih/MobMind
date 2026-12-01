@@ -124,6 +124,42 @@ public final class VoiceManager {
 		com.mobmind.MobMindMod.LOGGER.info("[MobMind][voz] gravação cancelada pelo jogador");
 	}
 
+	// ---------- Fork pt-BR: digitando no chat também segura o mob ----------
+
+	/** Mob segurado enquanto o jogador digita (chat ou tela de conversa aberta), e quando avisamos o servidor. */
+	private static Mob typingTarget = null;
+	private static long typingSentMs = 0;
+	private static final long TYPING_REFRESH_MS = 20_000;
+
+	/**
+	 * Chamado a cada tick do cliente: abriu o chat (ou a tela de conversa) olhando para um mob ou logo
+	 * depois de falar com ele → o mob fica parado enquanto o jogador digita; fechou → solta (o servidor
+	 * não solta se a IA já estiver pensando na mensagem enviada).
+	 */
+	public static void checkTyping(Minecraft mc) {
+		net.minecraft.client.gui.screens.Screen screen = mc.gui.screen();
+		boolean typing = mc.player != null
+				&& (screen instanceof net.minecraft.client.gui.screens.ChatScreen
+				|| screen instanceof com.mobmind.client.gui.TalkScreen);
+		long now = System.currentTimeMillis();
+		if (typing) {
+			if (typingTarget == null) {
+				if (state != State.IDLE) return; // a gravação de voz já segura o mob
+				Mob target = pickTarget(mc);
+				if (target == null) return;
+				typingTarget = target;
+				typingSentMs = now;
+				sendListen(target, true);
+			} else if (now - typingSentMs > TYPING_REFRESH_MS) {
+				typingSentMs = now; // mensagem longa: renova antes de o servidor soltar
+				sendListen(typingTarget, true);
+			}
+		} else if (typingTarget != null) {
+			sendListen(typingTarget, false);
+			typingTarget = null;
+		}
+	}
+
 	/** 按住说话：按住时开始录音，只在 IDLE 状态触发 */
 	public static void holdStart(Minecraft mc) {
 		if (holdStarted) return;

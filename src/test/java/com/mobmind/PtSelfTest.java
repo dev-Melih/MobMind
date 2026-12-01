@@ -76,6 +76,11 @@ public final class PtSelfTest {
 		check("Lucas".equals(com.mobmind.ai.PtTrade.statedName("meu nome é Lucas")), "nome");
 		check(com.mobmind.ai.PtTrade.asksDiscount("faz mais barato o pão?"), "pedido de desconto");
 		check(!com.mobmind.ai.PromptPt.RULES.matches("(?s).*\\p{IsHan}.*"), "regras sem chinês");
+		String fala = com.mobmind.ai.PromptPt.lastUserMessage("S\n", "te dou um pão");
+		check(fala.contains("Fala do JOGADOR") && fala.endsWith("te dou um pão"), "fala marcada como do jogador");
+		String ev = com.mobmind.ai.PromptPt.lastUserMessage("S\n", EventsPt.PREFIX + "Ana te deu 1 Pão");
+		check(!ev.contains("Fala do JOGADOR"), "acontecimento não vira fala do jogador");
+		check(!com.mobmind.ai.PromptPt.RULES.contains("\"give\""), "campos antigos give/get fora das regras");
 	}
 
 	private static void deliveries() {

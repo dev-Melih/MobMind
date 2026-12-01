@@ -15,7 +15,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  * Fork pt-BR: resumo das conversas antigas.
  *
  * Quando o histórico enche, as falas mais antigas saem do pedido. Em vez de sumirem, elas entram
- * numa fila; quando a IA está livre (ninguém falando há 20 s), um pedido curto resume o trecho em
+ * numa fila; quando a IA está livre (ninguém falando há 90 s), um pedido curto resume o trecho em
  * uma frase, que vira lembrança: "Conversamos: ele contou que mora numa casa de madeira perto do rio".
  *
  * O resumo é um evento automático: se o jogador começar a falar, ele é cancelado e tenta de novo depois.
@@ -25,7 +25,11 @@ public final class ConversationSummarizer {
 
 	public static final String PREFIX = "Conversamos: ";
 	/** Só resume se o jogador está calado há este tempo (não disputa a IA com a conversa). */
-	private static final long IDLE_MS = 20_000;
+	/**
+	 * Só resume depois de 90 s sem ninguém conversar: o resumo vira lembrança, que fica no começo do
+	 * pedido; resumir no meio da conversa obrigava a IA a reler tudo (de ~250 para ~1000 palavras, +30 s).
+	 */
+	private static final long IDLE_MS = 90_000;
 	private static final int MAX_QUEUE = 20;
 
 	private record Job(UUID mob, UUID player, String mobName, List<MobMindState.ConversationEntry> lines, long day, int tries) {}

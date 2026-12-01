@@ -1,5 +1,23 @@
 # MobMind Changelog
 
+## [fork pt-BR] Mob parado na conversa, quem dá o quê, respostas mais curtas
+
+### Corrigido
+- **Mob parado durante a conversa** (`ListenHold` com motivos): pensando > ouvindo/digitando >
+  conversa. Novo: chat (ou tela de conversa) aberto olhando para o mob — ou logo depois de falar
+  com ele — segura o mob enquanto você digita (renovado a cada 20 s); depois da resposta ele espera
+  mais 25 s pela sua réplica (solta se você se afastar mais de 12 blocos). Fechar o chat não solta
+  quem já está pensando. Início e fim de cada "parado" ficam no log com o motivo.
+- **Quem dá o quê**: os campos do acordo agora dizem quem entrega (`mob_gives`/`mob_count` e
+  `player_gives`/`player_count`); com `give`/`get` o modelo invertia a troca. A fala do jogador
+  chega marcada: "Fala do JOGADOR ("eu" = ele, "você" = você, o mob)". Exemplo novo com o jogador
+  oferecendo.
+- **Respostas mais curtas e rápidas**: "1 ou 2 frases CURTAS; 3 só se ele pedir explicação"
+  (o mob estava fazendo discursos de 100–150 palavras, 15–25 s só para escrever).
+- **Menos releitura**: resumos de conversas antigas só depois de 90 s sem conversa (antes 20 s), e
+  as lembranças ficam "congeladas" durante a conversa (entram na próxima). Antes, uma lembrança
+  nova no meio da conversa fazia a IA reler tudo (+20–30 s por resposta).
+
 ## [fork pt-BR] Etapa 3: regras para a IA mais curtas e limpeza do código antigo
 
 ### Mudado

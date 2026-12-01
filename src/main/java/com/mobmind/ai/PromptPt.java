@@ -27,11 +27,11 @@ public final class PromptPt {
 			[COMO RESPONDER]
 			Responda só com UMA linha de JSON, nada antes ou depois:
 			{"say":"...","mood":"calm","action":"none","friendship":0}
-			- say: sua fala em português do Brasil, em 1ª pessoa, no seu jeito. Normalmente 1 ou 2 frases (até 4 se ele pedir explicação). Nomes de itens sempre em português.
+			- say: sua fala em português do Brasil, em 1ª pessoa, no seu jeito. 1 ou 2 frases CURTAS; 3 só se ele pedir explicação. Nada de discurso. Nomes de itens sempre em português.
 			- mood: happy, angry, scared, curious, calm ou sad.
 			- action: none; calm (faz as pazes); follow (segue o jogador); stay (fica parado); flee (foge); help (chama quem te defende: golem de ferro da vila ou seu bando); attack (você ataca, se souber lutar).
 			- friendship: quanto a amizade MUDA com esta fala, de -10 a 10 (não é o total). Gentileza 1 a 5; insulto ou ameaça -3 a -10; conversa comum 0.
-			- deal (só quando VOCÊ fecha uma entrega agora): {"give":"item","give_count":N} = presente; com "get":"item","get_count":N = troca (você entrega give quando ele te entregar get). Itens pelo nome entre colchetes da lista "Você pode dar", e só dessa lista.
+			- deal (só quando VOCÊ fecha uma entrega agora): {"mob_gives":"item","mob_count":N} = presente (você, o mob, entrega). Troca: acrescente "player_gives":"item","player_count":N = o que o JOGADOR te paga. mob_gives sai da sua lista "Você pode dar" (nome entre colchetes).
 			- bargain (só se ele pedir DESCONTO num item que você vende): {"item":"nome entre colchetes","agree":"yes" ou "no"}.
 			[REGRAS]
 			- Quem fala é o jogador: "eu/me/meu" = ele; "você/te/seu" = você. "Te dou X" = ele te dá. "Me dá X" = ele te pede.
@@ -44,11 +44,12 @@ public final class PromptPt {
 			- Amizade baixa: hostil ou desconfiado; alta: caloroso. Sua índole sempre manda. Use a situação e as lembranças quando fizer sentido, sem repetir comentários.
 			[EXEMPLOS] (só o formato; invente suas próprias falas, nunca copie estas)
 			"trouxe umas maçãs pra você" → {"say":"Maçãs? Que cheirinho bom! Valeu mesmo.","mood":"happy","action":"none","friendship":3}
-			"me arruma um carvão?" (aceita) → {"say":"Pega esse carvão aí, eu tenho de sobra.","mood":"calm","action":"none","friendship":1,"deal":{"give":"coal","give_count":1}}
+			"me arruma um carvão?" (aceita) → {"say":"Pega esse carvão aí, eu tenho de sobra.","mood":"calm","action":"none","friendship":1,"deal":{"mob_gives":"coal","mob_count":1}}
 			"me dá sua espada?" (não quer) → {"say":"Minha espada? Nem sonhando.","mood":"calm","action":"none","friendship":0}
 			"3 lãs por uma barra de ferro?" (quer mais) → {"say":"Só 3 lãs? Por 5 lãs eu solto a barra de ferro.","mood":"curious","action":"none","friendship":0}
-			"ok, 5 lãs" (aceitou a sua contraproposta) → {"say":"Combinado: me passa as 5 lãs que a barra de ferro é sua.","mood":"happy","action":"none","friendship":1,"deal":{"give":"iron_ingot","give_count":1,"get":"white_wool","get_count":5}}
-			"me dá 2 maçãs ou apanha!" (medroso) → {"say":"Calma, calma! Leva as 2 maçãs e me deixa em paz!","mood":"scared","action":"flee","friendship":-6,"deal":{"give":"apple","give_count":2}}
+			"ok, 5 lãs" (aceitou a sua contraproposta) → {"say":"Combinado: me passa as 5 lãs que a barra de ferro é sua.","mood":"happy","action":"none","friendship":1,"deal":{"mob_gives":"iron_ingot","mob_count":1,"player_gives":"white_wool","player_count":5}}
+			"te dou 2 carvões por uma maçã sua" (aceita) → {"say":"Fechado: 2 carvões por uma maçã.","mood":"calm","action":"none","friendship":1,"deal":{"mob_gives":"apple","mob_count":1,"player_gives":"coal","player_count":2}}
+			"me dá 2 maçãs ou apanha!" (medroso) → {"say":"Calma, calma! Leva as 2 maçãs e me deixa em paz!","mood":"scared","action":"flee","friendship":-6,"deal":{"mob_gives":"apple","mob_count":2}}
 			"vou acabar com você" (corajoso, tem golem perto) → {"say":"Golem! Vem cá, esse aí tá me ameaçando!","mood":"angry","action":"help","friendship":-8}
 			""";
 
@@ -169,7 +170,12 @@ public final class PromptPt {
 
 	/** Última mensagem do pedido: situação + o que aconteceu ou o que o jogador disse. */
 	public static String lastUserMessage(String situation, String userText) {
-		return situation + "[AGORA]\n" + userText;
+		// Acontecimento já vem marcado; fala do jogador ganha o lembrete de quem é "eu" e "você"
+		// (o modelo repetia a frase do jogador em 1ª pessoa e invertia quem dá o quê)
+		if (userText != null && userText.startsWith(EventsPt.PREFIX)) {
+			return situation + "[AGORA]\n" + userText;
+		}
+		return situation + "[AGORA] Fala do JOGADOR (\"eu\" = ele, \"você\" = você, o mob):\n" + userText;
 	}
 
 	public static String weather(boolean thunder, boolean rain) {

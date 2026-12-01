@@ -78,6 +78,8 @@ public class MobMindClient implements ClientModInitializer {
 			prevDismissDown = xDown;
 			// Fork pt-BR: agachar (Shift) cancela a gravação em andamento
 			VoiceManager.checkCancel(mc);
+			// Fork pt-BR: chat aberto olhando para um mob = ele espera parado você digitar
+			VoiceManager.checkTyping(mc);
 			// Ctrl+V 按住持续录音，松开发送
 			if (micKey.isDown() && ctrl) {
 				VoiceManager.holdStart(mc);

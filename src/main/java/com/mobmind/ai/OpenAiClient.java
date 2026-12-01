@@ -218,16 +218,17 @@ public final class OpenAiClient {
 			JsonObject integer = new JsonObject();
 			integer.addProperty("type", "integer");
 			JsonObject dealProps = new JsonObject();
-			dealProps.add("give", str);
-			dealProps.add("give_count", integer);
-			dealProps.add("get", str);
-			dealProps.add("get_count", integer);
+			// nomes dizem QUEM entrega (com "give/get" o modelo invertia quem dá o quê)
+			dealProps.add("mob_gives", str);
+			dealProps.add("mob_count", integer);
+			dealProps.add("player_gives", str);
+			dealProps.add("player_count", integer);
 			JsonObject deal = new JsonObject();
 			deal.addProperty("type", "object");
 			deal.add("properties", dealProps);
 			JsonArray dealReq = new JsonArray();
-			dealReq.add("give");
-			dealReq.add("give_count");
+			dealReq.add("mob_gives");
+			dealReq.add("mob_count");
 			deal.add("required", dealReq);
 			deal.addProperty("additionalProperties", false);
 			props.add("deal", deal);

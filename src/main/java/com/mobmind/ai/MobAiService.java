@@ -325,11 +325,14 @@ public final class MobAiService {
 		Entity e = player.level().getEntity(entityId);
 		if (!(e instanceof Mob mob) || !mob.isAlive()) return;
 		if (!listening) {
-			com.mobmind.behavior.ListenHold.release(mob);
+			// cancelou a gravação ou fechou o chat: solta, a não ser que a IA já esteja pensando
+			com.mobmind.behavior.ListenHold.release(mob, com.mobmind.behavior.ListenHold.Reason.LISTENING,
+					"o jogador parou de falar/digitar");
 			return;
 		}
 		if (!PersonaRegistry.supports(mob) || !withinTalkRange(mob, player)) return;
-		com.mobmind.behavior.ListenHold.hold(mob, player, com.mobmind.behavior.ListenHold.WHILE_RECORDING_MS);
+		com.mobmind.behavior.ListenHold.hold(mob, player, com.mobmind.behavior.ListenHold.WHILE_RECORDING_MS,
+				com.mobmind.behavior.ListenHold.Reason.LISTENING);
 		// Libera a IA já: o comentário automático de outro mob não deve atrasar a sua fala
 		OpenAiClient.cancelAutoEvent();
 		LAST_PLAYER_TALK.put(player.getUUID(), System.currentTimeMillis());
@@ -2359,7 +2362,8 @@ public final class MobAiService {
 			LAST_PLAYER_TALK.put(player.getUUID(), nowMs);
 			OpenAiClient.cancelAutoEvent();
 			// Fork pt-BR: fica parado olhando para o jogador enquanto pensa na resposta
-			com.mobmind.behavior.ListenHold.hold(mob, player, com.mobmind.behavior.ListenHold.WHILE_THINKING_MS);
+			com.mobmind.behavior.ListenHold.hold(mob, player, com.mobmind.behavior.ListenHold.WHILE_THINKING_MS,
+					com.mobmind.behavior.ListenHold.Reason.THINKING);
 		}
 		if (!fromPlayer) {
 			// Fork pt-BR: com IA local, eventos automáticos ficam quietos logo depois de o jogador falar,
@@ -2394,7 +2398,7 @@ public final class MobAiService {
 				}
 				if (!got) {
 					server.execute(() -> {
-						com.mobmind.behavior.ListenHold.release(mob);
+						com.mobmind.behavior.ListenHold.release(mob, "IA ocupada");
 						sendSystem(player, net.minecraft.network.chat.Component.translatable("status.mobmind.api_busy"));
 					});
 					return;
@@ -2424,7 +2428,7 @@ public final class MobAiService {
 				String logMsg = e.getMessage() != null ? e.getMessage() : e.getClass().getName();
 				MobMindMod.LOGGER.warn("[MobMind] AI call failed: {}", logMsg, e);
 				server.execute(() -> {
-					com.mobmind.behavior.ListenHold.release(mob);
+					com.mobmind.behavior.ListenHold.release(mob, "erro na IA");
 					// 始终向玩家显示错误提示（10秒冷却防刷屏）
 					long now = System.currentTimeMillis();
 					Long lastErr = LAST_ERROR_NOTIFY.get(player.getUUID());
@@ -2604,9 +2608,9 @@ public final class MobAiService {
 
 		// Fork pt-BR: depois de responder, fica mais uns segundos olhando para o jogador
 		// (tempo de ler/ouvir); se a resposta é seguir, fugir ou atacar, solta na hora
-		if (com.mobmind.behavior.ListenHold.isHeld(mob)) {
-			if ("follow".equals(action) || "flee".equals(action) || "attack".equals(action)) {
-				com.mobmind.behavior.ListenHold.release(mob);
+		if (turn.fromPlayer() || com.mobmind.behavior.ListenHold.isHeld(mob)) {
+			if ("follow".equals(action) || "flee".equals(action) || "attack".equals(action) || "help".equals(action)) {
+				com.mobmind.behavior.ListenHold.release(mob, "ação: " + action);
 			} else {
 				com.mobmind.behavior.ListenHold.afterReply(mob, player, reply.say());
 			}
@@ -2892,7 +2896,7 @@ public final class MobAiService {
 			traits.append(PromptPt.TRAIT_GROWN).append('\n');
 		}
 		// Lembranças de longo prazo: mudam pouco (troca, ataque, presente), então ficam na parte fixa
-		String memories = com.mobmind.state.MobMemory.describe(mob.getUUID(), playerId, MobMindState.gameDay(mob));
+		String memories = memoriesForPrompt(mob, playerId);
 		String system = PromptPt.system(personaText, PersonalityGenerator.generateEnglishName(mob.getUUID()),
 				persona.sociability, persona.temper, persona.humor, traits.toString(), memories);
 
@@ -2936,6 +2940,27 @@ public final class MobAiService {
 		messages.add(new OpenAiClient.ChatMessage("user", PromptPt.lastUserMessage(situation, userText)));
 		// O histórico guarda só a fala, sem a situação (mantém o começo do pedido igual entre mensagens)
 		return messages;
+	}
+
+	/**
+	 * Fork pt-BR: lembranças "congeladas" durante a conversa. Elas ficam no começo do pedido; se mudam
+	 * no meio da conversa (presente, ameaça, troca), a IA relê tudo (+20–30 s). O que acontece na
+	 * conversa já está no histórico e nas "Entregas de verdade"; as lembranças novas entram na
+	 * próxima conversa (depois de 90 s sem falar com este mob).
+	 */
+	private record MemorySnapshot(String text, long lastUseMs) {}
+	private static final Map<String, MemorySnapshot> MEMORY_SNAPSHOTS = new ConcurrentHashMap<>();
+	private static final long MEMORY_FREEZE_MS = 90_000;
+
+	private static String memoriesForPrompt(Mob mob, java.util.UUID playerId) {
+		String key = mob.getUUID() + ":" + playerId;
+		long now = System.currentTimeMillis();
+		MemorySnapshot snap = MEMORY_SNAPSHOTS.get(key);
+		String text = snap != null && now - snap.lastUseMs() < MEMORY_FREEZE_MS
+				? snap.text()
+				: com.mobmind.state.MobMemory.describe(mob.getUUID(), playerId, MobMindState.gameDay(mob));
+		MEMORY_SNAPSHOTS.put(key, new MemorySnapshot(text, now));
+		return text;
 	}
 
 	private static final Map<String, Long> LAST_THREAT = new ConcurrentHashMap<>();
@@ -3118,15 +3143,20 @@ public final class MobAiService {
 		return t;
 	}
 
+	private static String str(JsonObject o, String key) {
+		return o.has(key) && !o.get(key).isJsonNull() ? o.get(key).getAsString().trim() : "";
+	}
+
+	/** Campo "deal" da resposta: mob_gives/mob_count (o mob entrega) e player_gives/player_count (o jogador paga). */
 	private static TradeService.Deal parseDeal(JsonObject o) {
 		try {
 			if (!o.has("deal") || !o.get("deal").isJsonObject()) return null;
 			JsonObject d = o.getAsJsonObject("deal");
-			String give = d.has("give") && !d.get("give").isJsonNull() ? d.get("give").getAsString().trim() : "";
+			String give = str(d, "mob_gives");
 			if (give.isEmpty()) return null;
-			int giveCount = d.has("give_count") ? d.get("give_count").getAsInt() : 1;
-			String get = d.has("get") && !d.get("get").isJsonNull() ? d.get("get").getAsString().trim() : "";
-			int getCount = d.has("get_count") ? d.get("get_count").getAsInt() : 1;
+			int giveCount = d.has("mob_count") ? d.get("mob_count").getAsInt() : 1;
+			String get = str(d, "player_gives");
+			int getCount = d.has("player_count") ? d.get("player_count").getAsInt() : 1;
 			return new TradeService.Deal(give, Math.max(1, Math.min(64, giveCount)), get, Math.max(1, Math.min(64, getCount)));
 		} catch (Exception e) {
 			return null;
