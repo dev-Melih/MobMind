@@ -1,5 +1,17 @@
 # MobMind Changelog
 
+## [fork pt-BR] gemma3:4b e GPU integrada
+
+### Mudado
+- Modelo recomendado passa a ser **gemma3:4b** (português muito mais coerente que o qwen2.5:3b no teste
+  com 9 situações reais do mod). Com a GPU integrada ligada (`OLLAMA_IGPU_ENABLE=1`), fica 100% na GPU (2,7 GB).
+- Situação mais enxuta: vida do mob só quando ferido, modo só quando criativo, monstros só quando há,
+  lista de vendas só quando o assunto é comércio, sem repetir o item na mão. Menos tokens relidos por fala.
+
+### Corrigido
+- Modelos sem modo de pensamento que recusam o campo `think` (gemma3, llama) recebem o pedido de novo sem ele.
+- Linha "Jogador:" duplicada na situação virou "Estado do jogador:".
+
 ## [fork pt-BR] Diálogo mais geral: exemplos, quem dá o quê, prompt mais enxuto
 
 ### Mudado

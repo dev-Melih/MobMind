@@ -105,6 +105,18 @@ public final class OpenAiClient {
 
 		long t0 = System.currentTimeMillis();
 		HttpResponse<String> resp = CLIENT.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+		// Fork pt-BR: modelos sem modo de pensamento (gemma3, llama...) podem recusar o campo "think": tenta sem ele
+		if (resp.statusCode() / 100 != 2 && resp.body() != null && resp.body().toLowerCase().contains("think")) {
+			body.remove("think");
+			MobMindMod.LOGGER.info("[MobMind] Modelo {} não aceita \"think\"; repetindo sem esse campo", cfg.chatModel);
+			req = HttpRequest.newBuilder()
+					.uri(URI.create(nativeUrl))
+					.timeout(TIMEOUT)
+					.header("Content-Type", "application/json")
+					.POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8))
+					.build();
+			resp = CLIENT.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+		}
 		long dt = System.currentTimeMillis() - t0;
 
 		if (resp.statusCode() / 100 != 2) {

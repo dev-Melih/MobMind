@@ -2815,7 +2815,9 @@ public final class MobAiService {
 				&& Boolean.TRUE.equals(persona.creativeTaunt) && !piglinNeutralGold
 				&& player.isCreative() && friendship < 60;
 		List<String> offers = new ArrayList<>();
-		if (mob instanceof net.minecraft.world.item.trading.Merchant merchant && !merchant.getOffers().isEmpty()) {
+		// Lista de vendas só quando o assunto é comércio (economiza ~60 tokens por fala no resto da conversa)
+		if (mob instanceof net.minecraft.world.item.trading.Merchant merchant && !merchant.getOffers().isEmpty()
+				&& COMMERCE_TALK.matcher(userText == null ? "" : userText).find()) {
 			var list = merchant.getOffers();
 			for (int i = 0; i < Math.min(list.size(), 8); i++) {
 				var o = list.get(i);
@@ -2893,6 +2895,10 @@ public final class MobAiService {
 		}
 		return pending != null ? pending.item() : null;
 	}
+
+	/** Fala sobre comércio: então a lista de vendas do mob entra no pedido. */
+	private static final java.util.regex.Pattern COMMERCE_TALK = java.util.regex.Pattern.compile(
+			"(?iu)(troc|vend|compr|pre[cç]o|quanto|custa|esmeralda|oferta|negoci|barat|desconto|tem pra|o que voc[eê] tem|loja|mercad|trade|sell|buy|emerald)");
 
 	/** Fork pt-BR: última proposta de troca de cada jogador para cada mob, válida por 3 minutos */
 	private record PendingProposal(PtTrade.Proposal proposal, long timeMs) {}

@@ -127,16 +127,26 @@ public final class PromptPt {
 							String playerHolding, boolean attackingPlayer,
 							List<String> grudges, boolean creativeTaunt, List<String> offers) {}
 
+	/**
+	 * Parte que muda a cada fala. Enxuta de propósito: só entra o que é diferente do normal
+	 * (cada token aqui é relido a cada fala; com modelo 4B na GPU fraca, ~30 tokens/s).
+	 */
 	public static String situation(Situation s) {
 		StringBuilder sb = new StringBuilder(400);
 		sb.append("[SITUAÇÃO AGORA]\n");
-		sb.append("- Jogador: ").append(s.playerName())
-				.append(s.playerLooksFemale() ? " (parece mulher)" : " (parece homem)")
-				.append(", amizade ").append(s.friendship()).append("/100 (").append(relation(s.friendship())).append(")")
-				.append(", modo ").append(s.creative() ? "criativo (você não consegue feri-lo)" : "sobrevivência").append(".\n");
-		sb.append("- Sua vida ").append(Math.round(s.health())).append('/').append(Math.round(s.maxHealth()))
-				.append(". Jogador segura: ").append(s.playerHolding()).append(". Você está atacando ele: ")
-				.append(s.attackingPlayer() ? "sim" : "não").append(".\n");
+		sb.append("- Jogador ").append(s.playerName())
+				.append(s.playerLooksFemale() ? " (mulher)" : " (homem)")
+				.append(", amizade ").append(s.friendship()).append("/100 (").append(relation(s.friendship())).append(")");
+		if (s.creative()) sb.append(", modo criativo (você não consegue feri-lo)");
+		sb.append(".\n");
+		if (s.health() < s.maxHealth() - 0.5f || s.attackingPlayer()) {
+			sb.append("- ");
+			if (s.health() < s.maxHealth() - 0.5f) {
+				sb.append("Sua vida ").append(Math.round(s.health())).append('/').append(Math.round(s.maxHealth())).append(". ");
+			}
+			if (s.attackingPlayer()) sb.append("Você está atacando ele.");
+			sb.append('\n');
+		}
 		if (s.world() != null && !s.world().isBlank()) {
 			sb.append(s.world().strip()).append('\n');
 		}

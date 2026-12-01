@@ -40,12 +40,12 @@ public final class WorldSensePt {
 		} catch (Exception ignored) {}
 
 		try {
-			sb.append("- Jogador: ").append(playerState(player)).append(".\n");
+			sb.append("- Estado do jogador: ").append(playerState(player)).append(".\n");
 		} catch (Exception ignored) {}
 
 		try {
 			String danger = dangers(mob, player);
-			sb.append("- Monstros perto do jogador: ").append(danger.isEmpty() ? "nenhum" : danger).append(".\n");
+			if (!danger.isEmpty()) sb.append("- Monstros perto do jogador: ").append(danger).append(".\n");
 		} catch (Exception ignored) {}
 
 		try {
