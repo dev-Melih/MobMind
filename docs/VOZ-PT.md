@@ -5,7 +5,7 @@ O mod usa a biblioteca **sherpa-onnx**, que já vem dentro do `.jar`. Você só 
 
 | Função | Modelo | Tamanho aprox. |
 |---|---|---|
-| Entender sua voz (reconhecimento) | Whisper multilíngue | tiny ~110 MB · base ~200 MB |
+| Entender sua voz (reconhecimento) | **Parakeet TDT v3** (recomendado, rápido) ou Whisper | Parakeet ~650 MB · Whisper base ~200 MB |
 | Voz dos mobs (síntese) | Piper pt-BR | ~65 MB |
 
 ## Jeito automático (recomendado)
@@ -18,7 +18,8 @@ O mod usa a biblioteca **sherpa-onnx**, que já vem dentro do `.jar`. Você só 
 
 A detecção automática **nunca troca uma configuração que já funciona**: ela só age quando a pasta
 está vazia ou aponta para um lugar que não existe mais. Se houver vários modelos, prefere
-`whisper-base` (depois `tiny`, depois `small`; ignora os `.en`) e a voz `pt_BR`.
+o Parakeet (depois `whisper-base`, `tiny`, `small`; ignora os `.en`) e a voz `pt_BR`. Se a pasta configurada
+estiver dentro de `MobMind-voz`, o mod troca sozinho para um modelo melhor quando você instalar um.
 
 O resto deste guia é o caminho manual, caso prefira.
 
@@ -27,6 +28,8 @@ O resto deste guia é o caminho manual, caso prefira.
 Crie uma pasta, por exemplo `C:\MobMind-voz`, e baixe para dentro dela:
 
 **Reconhecimento (escolha um):**
+- `parakeet` (recomendado: muito mais rápido no processador; usa ~700 MB de RAM):
+  https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2
 - `base` (recomendado; bom equilíbrio entre acerto e velocidade):
   https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-base.tar.bz2
 - `tiny` (PCs bem fracos; erra mais):

@@ -1,5 +1,20 @@
 # MobMind Changelog
 
+## [fork pt-BR] Segundo teste: trocas, fila e reconhecimento rápido
+
+### Adicionado
+- **Parakeet TDT v3** (NeMo transducer) como reconhecimento de voz: entende português, detecta o idioma sozinho e é muito mais rápido que o Whisper no processador. Suporte no JNI e no executável; a detecção automática prefere o Parakeet e troca sozinha quando a pasta atual está dentro das pastas padrão. O instalador agora baixa o Parakeet.
+- Log `[MobMind][voz]` com o texto transcrito, o tempo e a duração do áudio; log do que o jogador falou para cada mob.
+- **Formato de resposta obrigatório** (JSON schema no Ollama): `say` nunca vazio; `bargain`/`barter` opcionais (resposta mais curta = mais rápida).
+
+### Corrigido
+- "um diamante por 20 pães" virava "Lã Branca + Diamante": "lá" sem acento era lido como "lã". Aliases ambíguos removidos (lã, pena, linha, tinta) e propostas com o mesmo item dos dois lados são descartadas.
+- Eventos automáticos ocupavam a IA no meio da conversa (falas esperavam 6–12 s): com IA local, ficam quietos por `autoEventQuietSeconds` (45 s) depois de o jogador falar.
+- `instalar-voz-pt.bat` tinha um trecho duplicado (edição anterior); reescrito limpo.
+
+### Alterado
+- Mensagem de troca combinada só diz o que você dá e recebe (sem a instrução da tecla Q).
+
 ## [fork pt-BR] Correções do primeiro teste
 
 ### Corrigido
