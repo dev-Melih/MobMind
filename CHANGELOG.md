@@ -1,5 +1,11 @@
 # MobMind Changelog
 
+## [fork pt-BR] Fala pode ser mais longa quando precisa
+
+### Mudado
+- Limite duro da fala subiu de 180 para 450 caracteres (cabe 4–5 frases). O prompt pede 1–2 frases
+  normalmente e até 4 quando o jogador faz pergunta longa ou pede explicação.
+
 ## [fork pt-BR] Reputação na vila e resumo de conversas antigas
 
 ### Adicionado

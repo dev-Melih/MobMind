@@ -27,7 +27,7 @@ public final class PromptPt {
 			[COMO RESPONDER]
 			Responda só com UMA linha de JSON, nada antes ou depois:
 			{"say":"...","mood":"calm","action":"none","friendship":0}
-			- say: sua fala em português do Brasil, em 1ª pessoa, CURTA: 1 ou 2 frases (até 120 caracteres), no seu jeito de falar. Responda ao que o jogador disse.
+			- say: sua fala em português do Brasil, em 1ª pessoa, no seu jeito de falar. Normalmente 1 ou 2 frases; se o jogador fizer uma pergunta longa ou pedir explicação, pode usar até 4 frases. Responda ao que o jogador disse.
 			- mood: happy, angry, scared, curious, calm ou sad.
 			- action: none; calm (faz as pazes); follow (segue o jogador); stay (fica parado); flee (foge); gift (VOCÊ dá um presente ao jogador; diga o que dá, ex.: "toma, dois pães"); attack (só se for hostil e estiver furioso).
 			- friendship: inteiro de -10 a 10. Gentileza: 1 a 5. Insulto ou ameaça: -3 a -10. Conversa normal: 0.
