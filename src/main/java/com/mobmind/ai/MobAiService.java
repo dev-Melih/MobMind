@@ -357,7 +357,7 @@ public final class MobAiService {
 			if (promised != null) {
 				com.mobmind.state.MobMemory.promise(mob.getUUID(), playerId, promised.id());
 				com.mobmind.state.MobMemory.add(mob.getUUID(), playerId, "Prometeu me trazer " + promised.count() + " "
-						+ promised.id().replace("minecraft:", "").replace('_', ' '), day);
+						+ com.mobmind.util.ItemNamesPt.ptName(promised.id()), day);
 			}
 		}
 		// 跟随邀请：按好感度与外向程度掷骰，决定是否答应跟玩家去看看
@@ -2356,6 +2356,15 @@ public final class MobAiService {
 	private static void finish(MinecraftServer server, ServerPlayer player, Mob mob,
 							   Personality persona, ParsedReply reply, boolean applyActions) {
 		if (!mob.isAlive()) return;
+		if (isPortugueseUi(player.getUUID()) && reply.say() != null) {
+			// Fork pt-BR: nome de item em inglês que escapou na fala ("um emerald") vira português
+			String localized = com.mobmind.util.ItemNamesPt.localize(reply.say());
+			if (!localized.equals(reply.say())) {
+				MobMindMod.LOGGER.info("[MobMind] fala traduzida: \"{}\" → \"{}\"", reply.say(), localized);
+				reply = new ParsedReply(localized, reply.mood(), reply.action(), reply.friendshipDelta(),
+						reply.bargain(), reply.barter());
+			}
+		}
 		int delta = reply.friendshipDelta();
 		if (isPortugueseUi(player.getUUID())) {
 			// Fork pt-BR: o modelo pequeno erra o sinal (baixa a amizade com "por favor"); o mod confere
@@ -2850,7 +2859,7 @@ public final class MobAiService {
 		// ----- parte que muda -----
 		var mainHand = player.getMainHandItem();
 		String holding = mainHand.isEmpty() || mainHand.getItem() == net.minecraft.world.item.Items.AIR
-				? "nada (mão vazia)" : getEnglishItemName(mainHand);
+				? "nada (mão vazia)" : com.mobmind.util.ItemNamesPt.withCount(mainHand);
 		List<String> grudges = new ArrayList<>();
 		for (var g : MobMindState.getActiveGrudges(mob, playerId, level.getGameTime())) {
 			grudges.add(PromptPt.translateGrudge(g.description()));
@@ -2866,11 +2875,13 @@ public final class MobAiService {
 			var list = merchant.getOffers();
 			for (int i = 0; i < Math.min(list.size(), 8); i++) {
 				var o = list.get(i);
-				String cost = getEnglishItemName(o.getCostA()) + " x" + o.getCostA().getCount();
+				String cost = com.mobmind.util.ItemNamesPt.withCount(o.getCostA());
 				if (!o.getCostB().isEmpty()) {
-					cost += " + " + getEnglishItemName(o.getCostB()) + " x" + o.getCostB().getCount();
+					cost += " + " + com.mobmind.util.ItemNamesPt.withCount(o.getCostB());
 				}
-				offers.add(cost + " -> " + getEnglishItemName(o.getResult()) + " x" + o.getResult().getCount());
+				// nome em inglês só entre colchetes, para o campo "bargain" do JSON
+				offers.add(com.mobmind.util.ItemNamesPt.withCount(o.getResult()) + " por " + cost
+						+ " [" + getEnglishItemName(o.getResult()) + "]");
 			}
 		}
 		PtTrade.Proposal tradeProp = currentProposal(player, mob, userText);
@@ -2884,17 +2895,17 @@ public final class MobAiService {
 				holding, mob.getTarget() == player,
 				grudges, creativeTaunt, offers))
 				+ (tradeProp != null
-						? "- Proposta de troca do jogador: " + PtTrade.describe(tradeProp)
+						? "- Proposta de troca do jogador: " + describePt(tradeProp)
 								+ ". Se aceitar, diga \"fechado\"; se não, diga \"não\" ou faça outra oferta.\n"
 						: "")
 				+ (playerGift != null
 						? "- O jogador quer TE DAR de presente: " + playerGift.count() + " "
-								+ playerGift.id().replace("minecraft:", "").replace('_', ' ')
+								+ com.mobmind.util.ItemNamesPt.ptName(playerGift.id())
 								+ ". Ele vai jogar o item perto de você. Agradeça do seu jeito; não dê nada em troca.\n"
 						: "")
 				+ (giftReq != null
 						? "- O jogador te pede de presente (sem troca): " + giftReq.count() + " "
-								+ giftReq.id().replace("minecraft:", "").replace('_', ' ')
+								+ com.mobmind.util.ItemNamesPt.ptName(giftReq.id())
 								+ ". Se quiser dar, action gift e diga \"toma\"; se não, diga \"não\".\n"
 						: "");
 
@@ -2950,6 +2961,20 @@ public final class MobAiService {
 		} catch (Exception e) {
 			return "";
 		}
+	}
+
+	/** Fork pt-BR: "ele te dá 1 Diamante; você daria 20 Pão" (nomes do jogo em português). */
+	private static String describePt(PtTrade.Proposal p) {
+		return "ele te dá " + listPt(p.gives()) + "; você daria " + listPt(p.takes());
+	}
+
+	private static String listPt(List<PtTrade.Item> items) {
+		StringBuilder sb = new StringBuilder();
+		for (int i = 0; i < items.size(); i++) {
+			if (i > 0) sb.append(" + ");
+			sb.append(items.get(i).count()).append(' ').append(com.mobmind.util.ItemNamesPt.ptName(items.get(i).id()));
+		}
+		return sb.toString();
 	}
 
 	/** Fala sobre comércio: então a lista de vendas do mob entra no pedido. */

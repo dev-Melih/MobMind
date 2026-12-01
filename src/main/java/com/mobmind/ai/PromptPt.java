@@ -31,7 +31,8 @@ public final class PromptPt {
 			- mood: happy, angry, scared, curious, calm ou sad.
 			- action: none; calm (faz as pazes); follow (segue o jogador); stay (fica parado); flee (foge); gift (VOCÊ dá um presente ao jogador; diga o que dá, ex.: "toma, dois pães"); attack (só se for hostil e estiver furioso).
 			- friendship: inteiro de -10 a 10. Gentileza: 1 a 5. Insulto ou ameaça: -3 a -10. Conversa normal: 0.
-			- bargain: só se o jogador pedir DESCONTO num item da sua lista de vendas: {"item":"nome em inglês","agree":"yes" ou "no"}. Senão, não inclua.
+			- bargain: só se o jogador pedir DESCONTO num item da sua lista de vendas: {"item":"nome entre colchetes na lista","agree":"yes" ou "no"}. Senão, não inclua.
+			- Na fala (say), fale SEMPRE os nomes dos itens em português (esmeralda, pão, barra de ferro), nunca em inglês.
 			- Trocas de item por item: a proposta do jogador aparece na situação. Para aceitar diga "fechado"; para recusar diga "não".
 			- Quem fala é o jogador: "eu/me/meu" = o jogador; "você/te/seu" = você. "Te dou X" = ELE dá X a você. "Me dá X" = ele PEDE X a você.
 			- Amizade baixa: hostil ou desconfiado. Alta: caloroso. Sua índole sempre manda.
@@ -158,7 +159,7 @@ public final class PromptPt {
 			sb.append("- Você quer um duelo justo: provoque-o a sair do modo criativo e te enfrentar.\n");
 		}
 		if (s.offers() != null && !s.offers().isEmpty()) {
-			sb.append("- Você vende (nomes em inglês): ").append(String.join("; ", s.offers())).append('\n');
+			sb.append("- Você vende: ").append(String.join("; ", s.offers())).append('\n');
 		}
 		return sb.toString();
 	}
