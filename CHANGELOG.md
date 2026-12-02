@@ -1,22 +1,16 @@
 # MobMind Changelog
 
-## [fork pt-BR] Falas seguidas: uma resposta só; troca concluída não se repete
-- Limite de 2 pedidos refeitos seguidos (quem fala sem parar não adia a resposta para sempre).
-- **Item recém-recebido jogado fora sem querer**: os 5 pães da troca chegaram ao inventário e
-  voltaram para o aldeão 1 s depois (o Q ainda apertado jogou o pão que caiu no espaço das batatas).
-  Agora, por 8 s, o item que o jogador acabou de receber de um mob fica no chão se for jogado, com
-  aviso no chat. E o presente que o mob joga para o jogador nunca é aceito de volta como "presente".
+## [fork pt-BR] Falas seguidas: uma resposta só; trocas concluídas à vista
 
 ### Corrigido
-- **Falas seguidas recebiam respostas separadas**: a fila da etapa anterior funcionava, mas a
-  primeira fala ganhava uma resposta só para ela ("Olá!") e as outras uma segunda resposta. Agora,
-  se o jogador fala de novo até 20 s depois do início do pedido, o pedido é cancelado e refeito
-  com todas as falas juntas (o começo fixo continua no cache, então refazer é barato). Depois de
-  20 s a IA já está escrevendo: aí a fala nova espera e vai no pedido seguinte.
-- **Troca concluída era combinada de novo**: nas falas seguintes o modelo via a negociação no
-  histórico e decidia a mesma troca outra vez (no teste: 5 pães por 12 batatas, concluída e logo
-  depois combinada de novo). Agora a situação mostra "Trocas JÁ concluídas (não refaça)" e o mod
-  recusa a mesma troca nos 90 s seguintes, avisando no chat.
+- **Falas seguidas recebiam respostas separadas**: se o jogador fala de novo até 20 s depois do
+  início do pedido, o pedido é cancelado e refeito com todas as falas juntas (o começo fixo continua
+  no cache). Depois de 20 s a fala nova espera e vai no pedido seguinte. No máximo 2 refeitos
+  seguidos (quem fala sem parar não adia a resposta para sempre).
+- **Troca concluída era combinada de novo** (o modelo via a negociação no histórico): a situação
+  mostra "Trocas JÁ concluídas (não refaça)" por alguns minutos. O mod não bloqueia repetir a troca:
+  a recusa apareceria só no chat, com o aldeão dizendo "fechado", o que não parece natural.
+- O presente que o mob joga para o jogador nunca é aceito de volta como "presente" do jogador.
 
 ## [fork pt-BR] Uma conversa por vez; IA aquecida ao entrar
 

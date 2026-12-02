@@ -102,9 +102,7 @@ public final class PtSelfTest {
 		check(com.mobmind.ai.PendingTalk.startOrQueue(mob, player, "c") && com.mobmind.ai.PendingTalk.young(mob, player),
 				"limite zera quando a conversa respira");
 		com.mobmind.ai.PendingTalk.finish(mob, player);
-		Deliveries.given(mob, player, "minecraft:bread", "Pão", 5);
-		check(Deliveries.justReceivedByPlayer(player, "minecraft:bread", 8_000), "pão recém-recebido protegido");
-		check(!Deliveries.justReceivedByPlayer(player, "minecraft:carrot", 8_000), "outro item livre");
+
 	}
 
 	private static void items() {
@@ -148,10 +146,8 @@ public final class PtSelfTest {
 		// o que o mob deu nunca é crédito do jogador
 		check(Deliveries.credit(mob, player, "Batata") == 0, "entrega do mob não é crédito");
 
-		// troca concluída aparece e não pode ser repetida logo em seguida
+		// troca concluída aparece na situação
 		Deliveries.tradeDone(mob, player, "potato*12,>bread*5,", "ele te deu 12 Batata e você deu 5 Pão");
-		check(Deliveries.recentlyTraded(mob, player, "potato*12,>bread*5,"), "troca recém-feita bloqueada");
-		check(!Deliveries.recentlyTraded(mob, player, "potato*6,>bread*5,"), "troca diferente liberada");
 		check(Deliveries.describePt(mob, player).contains("Trocas JÁ concluídas"), "troca concluída na situação");
 
 		// nota da última resposta vale uma vez só

@@ -70,8 +70,8 @@ public final class Deliveries {
 	// ---------- trocas concluídas ----------
 
 	/**
-	 * Uma troca foi concluída. A assinatura identifica os itens e quantidades (para não refazer a mesma
-	 * troca por engano: o modelo repetia a decisão nas falas seguintes, vendo a negociação no histórico).
+	 * Uma troca foi concluída: aparece na situação por alguns minutos ("Trocas JÁ concluídas"), porque
+	 * o modelo via a negociação no histórico e decidia a mesma troca de novo nas falas seguintes.
 	 */
 	public static void tradeDone(UUID mob, UUID player, String signature, String description) {
 		Book b = book(mob, player);
@@ -81,21 +81,7 @@ public final class Deliveries {
 		}
 	}
 
-	/** Repetir a mesma troca de propósito é possível, mas não logo em seguida (aí é eco do histórico). */
-	public static final long REPEAT_GUARD_MS = 90_000;
 
-	/** Esta mesma troca foi concluída há menos de {@link #REPEAT_GUARD_MS}? */
-	public static boolean recentlyTraded(UUID mob, UUID player, String signature) {
-		Book b = BOOKS.get(mob + ":" + player);
-		if (b == null || signature == null) return false;
-		long now = System.currentTimeMillis();
-		synchronized (b) {
-			for (DoneTrade t : b.trades) {
-				if (signature.equals(t.signature()) && now - t.timeMs() < REPEAT_GUARD_MS) return true;
-			}
-			return false;
-		}
-	}
 
 	// ---------- registro ----------
 
@@ -109,22 +95,7 @@ public final class Deliveries {
 
 	/** O mob entregou ao jogador (presente ou pagamento de troca). */
 	public static void given(UUID mob, UUID player, String key, String name, int count) {
-		long now = System.currentTimeMillis();
-		add(mob, player, new Entry(now, false, null, name, count));
-		if (key != null && player != null) JUST_RECEIVED.put(player + "|" + key, now);
-	}
-
-	/** Jogador+item → quando ele recebeu esse item de um mob (para não devolver sem querer). */
-	private static final Map<String, Long> JUST_RECEIVED = new ConcurrentHashMap<>();
-
-	/**
-	 * O jogador acabou de receber este item de um mob? Quem joga itens com Q repetido costuma jogar
-	 * fora, sem querer, o que acabou de chegar no mesmo espaço do inventário (no teste: os 5 pães da
-	 * troca voltaram para o aldeão 1 s depois). Esses itens ficam no chão em vez de virar presente.
-	 */
-	public static boolean justReceivedByPlayer(UUID player, String key, long withinMs) {
-		Long t = key == null ? null : JUST_RECEIVED.get(player + "|" + key);
-		return t != null && System.currentTimeMillis() - t < withinMs;
+		add(mob, player, new Entry(System.currentTimeMillis(), false, null, name, count));
 	}
 
 	private static void add(UUID mob, UUID player, Entry e) {

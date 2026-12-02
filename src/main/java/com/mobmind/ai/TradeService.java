@@ -146,13 +146,6 @@ public final class TradeService {
 	private static Outcome trade(Mob mob, ServerPlayer player, Item give, int giveCount, Item get, int getCount,
 								 String action) {
 		String mobName = mob.getType().getDescription().getString();
-		String signature = BarterActions.tradeSignature(
-				List.of(new MobMindState.BarterDeal.ItemRequirement(get, getCount, null)),
-				List.of(new MobMindState.BarterDeal.ItemRequirement(give, giveCount, null)));
-		if (Deliveries.recentlyTraded(mob.getUUID(), player.getUUID(), signature)) {
-			return reject(mob, player, action, "essa mesma troca já foi feita há pouco e cada um já recebeu a sua parte",
-					"Essa troca com " + mobName + " já foi feita.");
-		}
 		int friendship = MobMindState.friendship(mob, player.getUUID());
 		double gives = ItemValues.value(mob, give, giveCount);
 		double gets = ItemValues.value(mob, get, getCount);
