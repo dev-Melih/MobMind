@@ -271,9 +271,21 @@ public class BarterActions {
 		}
 		String giveDesc = describe(deal.gives());
 		String takeDesc = describe(deal.takes());
+		com.mobmind.state.Deliveries.tradeDone(entityId, playerId, tradeSignature(deal.gives(), deal.takes()),
+				"ele te deu " + giveDesc + " e você deu " + takeDesc);
 		MobMindMod.LOGGER.info("[MobMind] Barter delivery: {} ↔ {}", giveDesc, takeDesc);
 		MobAiService.notifyBarterCompleted(player, mob, giveDesc, takeDesc);
 		return true;
+	}
+
+	/** Identidade de uma troca: o que o jogador paga e o que o mob entrega, com quantidades. */
+	public static String tradeSignature(List<MobMindState.BarterDeal.ItemRequirement> gives,
+										List<MobMindState.BarterDeal.ItemRequirement> takes) {
+		StringBuilder sb = new StringBuilder();
+		for (var r : gives) sb.append(ledgerKey(r)).append('*').append(r.count()).append(',');
+		sb.append('>');
+		for (var r : takes) sb.append(ledgerKey(r)).append('*').append(r.count()).append(',');
+		return sb.toString();
 	}
 
 	/** 提供给GiftActions判断物品是否正在以物易物中（避免当礼物误处理） */

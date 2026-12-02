@@ -351,7 +351,44 @@ public final class OpenAiClient {
 	 * quando o jogador começa a falar, o comentário automático é abortado (o Ollama para de gerar
 	 * quando a conexão cai) e a IA fica livre para a fala do jogador na hora.
 	 */
+	/** Fork pt-BR: conversa (mob:jogador) do pedido desta thread; permite refazer o pedido com a fala nova. */
+	public static final ThreadLocal<String> CONVERSATION = new ThreadLocal<>();
+	private static final java.util.Map<String, java.util.concurrent.CompletableFuture<HttpResponse<String>>> CONVERSATION_IN_FLIGHT =
+			new java.util.concurrent.ConcurrentHashMap<>();
+
+	/** O pedido foi cancelado para ser refeito junto com uma fala nova do jogador (não é erro). */
+	public static final class ConversationRestarted extends IOException {
+		public ConversationRestarted() {
+			super("pedido refeito com a fala nova do jogador");
+		}
+	}
+
+	/**
+	 * Cancela o pedido em andamento desta conversa (o Ollama para quando a conexão cai).
+	 * @return true se havia um pedido em andamento e ele foi cancelado
+	 */
+	public static boolean cancelConversation(String key) {
+		var f = key == null ? null : CONVERSATION_IN_FLIGHT.get(key);
+		return f != null && f.cancel(true);
+	}
+
 	private static HttpResponse<String> sendTracked(HttpRequest req) throws IOException, InterruptedException {
+		String conversation = CONVERSATION.get();
+		if (!AUTO_EVENT.get() && conversation != null) {
+			var future = CLIENT.sendAsync(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+			CONVERSATION_IN_FLIGHT.put(conversation, future);
+			try {
+				return future.get();
+			} catch (java.util.concurrent.CancellationException e) {
+				throw new ConversationRestarted();
+			} catch (java.util.concurrent.ExecutionException e) {
+				Throwable c = e.getCause();
+				if (c instanceof IOException io) throw io;
+				throw new IOException(c == null ? e.toString() : c.toString(), c);
+			} finally {
+				CONVERSATION_IN_FLIGHT.remove(conversation, future);
+			}
+		}
 		if (!AUTO_EVENT.get()) {
 			return CLIENT.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
 		}

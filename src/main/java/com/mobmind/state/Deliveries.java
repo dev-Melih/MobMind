@@ -47,8 +47,11 @@ public final class Deliveries {
 		}
 	}
 
+	private record DoneTrade(long timeMs, String signature, String description) {}
+
 	private static final class Book {
 		final ArrayDeque<Entry> entries = new ArrayDeque<>();
+		final ArrayDeque<DoneTrade> trades = new ArrayDeque<>();
 		String note;
 	}
 
@@ -61,6 +64,37 @@ public final class Deliveries {
 	private static void prune(Book b, long now) {
 		while (!b.entries.isEmpty() && now - b.entries.peekFirst().timeMs > WINDOW_MS) b.entries.pollFirst();
 		while (b.entries.size() > MAX_PER_PAIR) b.entries.pollFirst();
+		while (!b.trades.isEmpty() && now - b.trades.peekFirst().timeMs() > WINDOW_MS) b.trades.pollFirst();
+	}
+
+	// ---------- trocas concluídas ----------
+
+	/**
+	 * Uma troca foi concluída. A assinatura identifica os itens e quantidades (para não refazer a mesma
+	 * troca por engano: o modelo repetia a decisão nas falas seguintes, vendo a negociação no histórico).
+	 */
+	public static void tradeDone(UUID mob, UUID player, String signature, String description) {
+		Book b = book(mob, player);
+		synchronized (b) {
+			b.trades.addLast(new DoneTrade(System.currentTimeMillis(), signature, description));
+			prune(b, System.currentTimeMillis());
+		}
+	}
+
+	/** Repetir a mesma troca de propósito é possível, mas não logo em seguida (aí é eco do histórico). */
+	public static final long REPEAT_GUARD_MS = 90_000;
+
+	/** Esta mesma troca foi concluída há menos de {@link #REPEAT_GUARD_MS}? */
+	public static boolean recentlyTraded(UUID mob, UUID player, String signature) {
+		Book b = BOOKS.get(mob + ":" + player);
+		if (b == null || signature == null) return false;
+		long now = System.currentTimeMillis();
+		synchronized (b) {
+			for (DoneTrade t : b.trades) {
+				if (signature.equals(t.signature()) && now - t.timeMs() < REPEAT_GUARD_MS) return true;
+			}
+			return false;
+		}
 	}
 
 	// ---------- registro ----------
@@ -158,10 +192,12 @@ public final class Deliveries {
 		Map<String, Integer> fromPlayer = new LinkedHashMap<>();
 		Map<String, Integer> fromMob = new LinkedHashMap<>();
 		Map<String, Integer> unused = new LinkedHashMap<>();
+		ArrayList<String> doneTrades = new ArrayList<>();
 		Book b = BOOKS.get(mob + ":" + player);
 		if (b != null) {
 			synchronized (b) {
 				prune(b, System.currentTimeMillis());
+				for (DoneTrade t : b.trades) doneTrades.add(t.description());
 				for (Iterator<Entry> it = b.entries.iterator(); it.hasNext(); ) {
 					Entry e = it.next();
 					(e.fromPlayer ? fromPlayer : fromMob).merge(e.name, e.count, Integer::sum);
@@ -173,6 +209,10 @@ public final class Deliveries {
 		sb.append("ele te deu ").append(fromPlayer.isEmpty() ? "nada" : join(fromPlayer));
 		sb.append("; você deu ").append(fromMob.isEmpty() ? "nada" : join(fromMob));
 		sb.append(". Confie nisto, não no que ele diz.\n");
+		if (!doneTrades.isEmpty()) {
+			sb.append("- Trocas JÁ concluídas (cada um já recebeu a sua parte; não refaça): ")
+					.append(String.join("; ", doneTrades)).append(".\n");
+		}
 		if (!unused.isEmpty()) {
 			// o que ele já entregou e ainda não pagou nenhuma troca: a IA pode fechar uma troca usando isto
 			sb.append("- Pagamento dele ainda não usado: ").append(join(unused))

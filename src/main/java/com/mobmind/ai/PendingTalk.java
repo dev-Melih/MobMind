@@ -8,8 +8,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * Fork pt-BR: uma conversa por vez entre um mob e um jogador.
  *
  * Se o jogador fala de novo antes de o mob responder, a nova fala não vira um segundo pedido na
- * fila: ela fica guardada e, quando a resposta atual chega, tudo o que foi dito no meio vai num
- * pedido só, já com a resposta anterior no histórico. Antes, cada fala virava um pedido separado
+ * fila. Se o pedido atual começou há pouco ({@link #MERGE_WINDOW_MS}), ele é cancelado e refeito com
+ * todas as falas juntas (uma resposta só, para tudo). Se já está no fim, a fala fica guardada e,
+ * quando a resposta chega, vai num pedido só, já com a resposta anterior no histórico. Antes, cada fala virava um pedido separado
  * montado sem as respostas ainda pendentes; com 3 falas seguidas, cada resposta chegava atrasada,
  * respondendo à fala anterior (no teste: a troca de 5 batatas foi combinada depois de a de 8 já ter
  * sido concluída).
@@ -22,12 +23,17 @@ public final class PendingTalk {
 	/** Pedido "em andamento" mais velho que isto é considerado perdido (falha não avisada). */
 	static final long STALE_MS = 150_000;
 
+	/** Fala nova até este tempo depois do início do pedido: o pedido é refeito com tudo junto. */
+	public static final long MERGE_WINDOW_MS = 20_000;
+
 	private static final class State {
 		final long sinceMs;
+		final String text;
 		final StringBuilder pending = new StringBuilder();
 
-		State(long sinceMs) {
+		State(long sinceMs, String text) {
 			this.sinceMs = sinceMs;
+			this.text = text;
 		}
 	}
 
@@ -49,7 +55,7 @@ public final class PendingTalk {
 			s.pending.append(text);
 			return false;
 		}
-		IN_FLIGHT.put(key(mob, player), new State(now));
+		IN_FLIGHT.put(key(mob, player), new State(now, text));
 		return true;
 	}
 
@@ -61,6 +67,29 @@ public final class PendingTalk {
 		State s = IN_FLIGHT.remove(key(mob, player));
 		if (s == null || s.pending.length() == 0) return null;
 		return s.pending.toString();
+	}
+
+	/** O pedido em andamento começou há pouco (ainda vale refazê-lo com a fala nova)? */
+	public static boolean young(UUID mob, UUID player) {
+		State s = IN_FLIGHT.get(key(mob, player));
+		return s != null && System.currentTimeMillis() - s.sinceMs < MERGE_WINDOW_MS;
+	}
+
+	/**
+	 * O pedido em andamento foi cancelado para ser refeito: a fala original volta para o começo do
+	 * que está guardado, e tudo vai junto no próximo pedido.
+	 */
+	public static synchronized void restartWithOriginal(UUID mob, UUID player) {
+		State s = IN_FLIGHT.get(key(mob, player));
+		if (s == null) return;
+		String rest = s.pending.toString();
+		s.pending.setLength(0);
+		s.pending.append(s.text);
+		if (!rest.isEmpty()) s.pending.append('\n').append(rest);
+	}
+
+	public static String conversationKey(UUID mob, UUID player) {
+		return key(mob, player);
 	}
 
 	public static boolean busy(UUID mob, UUID player) {

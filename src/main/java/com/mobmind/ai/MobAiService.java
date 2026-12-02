@@ -363,8 +363,16 @@ public final class MobAiService {
 			// Fork pt-BR: uma conversa por vez com este mob; o que for dito antes da resposta vai junto
 			// no próximo pedido (ver PendingTalk), em vez de virar pedidos atrasados na fila
 			if (!PendingTalk.startOrQueue(mob.getUUID(), playerId, text)) {
-				MobMindMod.LOGGER.info("[MobMind] {} ainda está respondendo: fala guardada para o próximo pedido",
-						mob.getType().getDescription().getString());
+				// pedido recente: cancela e refaz com tudo junto (uma resposta para todas as falas)
+				if (PendingTalk.young(mob.getUUID(), playerId)
+						&& OpenAiClient.cancelConversation(PendingTalk.conversationKey(mob.getUUID(), playerId))) {
+					PendingTalk.restartWithOriginal(mob.getUUID(), playerId);
+					MobMindMod.LOGGER.info("[MobMind] {} vai responder tudo junto: pedido refeito com a fala nova",
+							mob.getType().getDescription().getString());
+				} else {
+					MobMindMod.LOGGER.info("[MobMind] {} ainda está respondendo: fala guardada para o próximo pedido",
+							mob.getType().getDescription().getString());
+				}
 				com.mobmind.behavior.ListenHold.hold(mob, player, com.mobmind.behavior.ListenHold.WHILE_THINKING_MS,
 						com.mobmind.behavior.ListenHold.Reason.THINKING);
 				return;
@@ -2453,6 +2461,8 @@ public final class MobAiService {
 			try {
 				long t0 = System.currentTimeMillis();
 				OpenAiClient.AUTO_EVENT.set(!fromPlayer);
+				OpenAiClient.CONVERSATION.set(fromPlayer && isPortugueseUi(player.getUUID())
+						? PendingTalk.conversationKey(mob.getUUID(), player.getUUID()) : null);
 				List<OpenAiClient.ChatMessage> messages = buildMessages(persona, mob, player, userText);
 				String raw = OpenAiClient.chat(cfg, messages, isPortugueseUi(player.getUUID()));
 				long aiMs = System.currentTimeMillis() - t0;
@@ -2460,6 +2470,9 @@ public final class MobAiService {
 					raw.length() > 500 ? raw.substring(0, 500) : raw);
 				ParsedReply reply = parse(raw, persona);
 				server.execute(() -> finish(server, player, mob, persona, reply, turn));
+			} catch (OpenAiClient.ConversationRestarted restarted) {
+				// o jogador falou de novo logo no começo: o pedido volta com todas as falas juntas
+				server.execute(() -> turnDone(player, mob, turn));
 			} catch (Exception e) {
 				if (!fromPlayer) {
 					// Evento automático falhou ou foi cancelado porque o jogador começou a falar: sem aviso no chat
@@ -2491,6 +2504,7 @@ public final class MobAiService {
 					}
 				});
 			} finally {
+				OpenAiClient.CONVERSATION.remove();
 				MobMindExecutor.releaseApiSlot();
 			}
 		});

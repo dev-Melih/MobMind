@@ -1,5 +1,18 @@
 # MobMind Changelog
 
+## [fork pt-BR] Falas seguidas: uma resposta só; troca concluída não se repete
+
+### Corrigido
+- **Falas seguidas recebiam respostas separadas**: a fila da etapa anterior funcionava, mas a
+  primeira fala ganhava uma resposta só para ela ("Olá!") e as outras uma segunda resposta. Agora,
+  se o jogador fala de novo até 20 s depois do início do pedido, o pedido é cancelado e refeito
+  com todas as falas juntas (o começo fixo continua no cache, então refazer é barato). Depois de
+  20 s a IA já está escrevendo: aí a fala nova espera e vai no pedido seguinte.
+- **Troca concluída era combinada de novo**: nas falas seguintes o modelo via a negociação no
+  histórico e decidia a mesma troca outra vez (no teste: 5 pães por 12 batatas, concluída e logo
+  depois combinada de novo). Agora a situação mostra "Trocas JÁ concluídas (não refaça)" e o mod
+  recusa a mesma troca nos 90 s seguintes, avisando no chat.
+
 ## [fork pt-BR] Uma conversa por vez; IA aquecida ao entrar
 
 ### Corrigido

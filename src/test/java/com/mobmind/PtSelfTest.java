@@ -85,6 +85,12 @@ public final class PtSelfTest {
 		check(com.mobmind.ai.PendingTalk.finish(mob, player) == null, "nada guardado depois");
 		check(com.mobmind.ai.PendingTalk.startOrQueue(mob, player, "valeu"), "livre de novo");
 		check(com.mobmind.ai.PendingTalk.finish(mob, player) == null, "sem fala no meio, nada a enviar");
+		// pedido refeito: a fala original volta junto com as novas
+		check(com.mobmind.ai.PendingTalk.startOrQueue(mob, player, "oi"), "começa");
+		check(com.mobmind.ai.PendingTalk.young(mob, player), "pedido recente");
+		check(!com.mobmind.ai.PendingTalk.startOrQueue(mob, player, "preciso de pão"), "nova fala espera");
+		com.mobmind.ai.PendingTalk.restartWithOriginal(mob, player);
+		check("oi\npreciso de pão".equals(com.mobmind.ai.PendingTalk.finish(mob, player)), "refeito com tudo junto");
 	}
 
 	private static void items() {
@@ -127,6 +133,12 @@ public final class PtSelfTest {
 		check(Deliveries.credit(mob, player, null) == 0, "sem chave, sem crédito");
 		// o que o mob deu nunca é crédito do jogador
 		check(Deliveries.credit(mob, player, "Batata") == 0, "entrega do mob não é crédito");
+
+		// troca concluída aparece e não pode ser repetida logo em seguida
+		Deliveries.tradeDone(mob, player, "potato*12,>bread*5,", "ele te deu 12 Batata e você deu 5 Pão");
+		check(Deliveries.recentlyTraded(mob, player, "potato*12,>bread*5,"), "troca recém-feita bloqueada");
+		check(!Deliveries.recentlyTraded(mob, player, "potato*6,>bread*5,"), "troca diferente liberada");
+		check(Deliveries.describePt(mob, player).contains("Trocas JÁ concluídas"), "troca concluída na situação");
 
 		// nota da última resposta vale uma vez só
 		Deliveries.note(mob, player, "o presente não saiu");
