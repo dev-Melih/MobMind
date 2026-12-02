@@ -155,13 +155,19 @@ public class ConfigScreen extends Screen {
 			applyDraftToGlobal(draft);
 			MobMindConfig.save();
 			this.onClose();
-		}).bounds(this.width / 2 - 105, btnY, 100, 20).build();
+		}).bounds(this.width / 2 - 155, btnY, 100, 20).build();
 		cancelButton = Button.builder(Component.translatable("gui.mobmind.config.button.cancel"), b -> {
 			// 取消：草稿直接丢弃，不写回全局
 			this.onClose();
-		}).bounds(this.width / 2 + 5, btnY, 100, 20).build();
+		}).bounds(this.width / 2 - 50, btnY, 100, 20).build();
 		this.addRenderableWidget(saveButton);
 		this.addRenderableWidget(cancelButton);
+		// Fork pt-BR: assistente de instalação (salva o que foi editado antes de abrir)
+		this.addRenderableWidget(Button.builder(Component.literal("Assistente"), b -> {
+			applyDraftToGlobal(draft);
+			MobMindConfig.save();
+			this.minecraft.setScreenAndShow(new SetupScreen(parent));
+		}).bounds(this.width / 2 + 55, btnY, 100, 20).build());
 
 		applyScroll(0);
 	}

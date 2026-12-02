@@ -29,6 +29,7 @@ public final class PtSelfTest {
 		deliveries();
 		items();
 		pendingTalk();
+		setup();
 		System.out.println(checks + " verificações, " + failures + " falha(s)");
 		if (failures > 0) System.exit(1);
 	}
@@ -73,6 +74,30 @@ public final class PtSelfTest {
 		for (String t : all) {
 			check(t != null && !t.isBlank() && !t.matches("(?s).*\\p{IsHan}.*"), "acontecimento em português: " + t);
 		}
+	}
+
+	private static void setup() {
+		java.util.function.Function<String, com.mobmind.client.setup.SetupLogic.GpuKind> k =
+				n -> com.mobmind.client.setup.SetupLogic.classifyGpus(java.util.List.of(n));
+		check(k.apply("AMD Radeon(TM) Vega 11 Graphics") == com.mobmind.client.setup.SetupLogic.GpuKind.AMD_INTEGRATED, "vega 11 integrada");
+		check(k.apply("AMD Radeon(TM) Graphics") == com.mobmind.client.setup.SetupLogic.GpuKind.AMD_INTEGRATED, "radeon graphics integrada");
+		check(k.apply("AMD Radeon 780M") == com.mobmind.client.setup.SetupLogic.GpuKind.AMD_INTEGRATED, "780M integrada");
+		check(k.apply("AMD Radeon RX 6600") == com.mobmind.client.setup.SetupLogic.GpuKind.DEDICATED, "RX dedicada");
+		check(k.apply("NVIDIA GeForce GTX 1650") == com.mobmind.client.setup.SetupLogic.GpuKind.DEDICATED, "nvidia dedicada");
+		check(k.apply("Intel(R) Arc(TM) A770 Graphics") == com.mobmind.client.setup.SetupLogic.GpuKind.DEDICATED, "arc dedicada");
+		check(k.apply("Intel(R) Arc(TM) Graphics") == com.mobmind.client.setup.SetupLogic.GpuKind.OTHER, "arc integrada");
+		check(k.apply("Intel(R) UHD Graphics 630") == com.mobmind.client.setup.SetupLogic.GpuKind.OTHER, "intel uhd");
+		check(com.mobmind.client.setup.SetupLogic.classifyGpus(java.util.List.of("AMD Radeon(TM) Vega 8 Graphics", "NVIDIA GeForce RTX 3060"))
+				== com.mobmind.client.setup.SetupLogic.GpuKind.DEDICATED, "dedicada vence integrada");
+		String reg = "\r\nHKEY_CURRENT_USER\\Environment\r\n    OLLAMA_IGPU_ENABLE    REG_SZ    1\r\n\r\n";
+		check("1".equals(com.mobmind.client.setup.SetupLogic.parseRegValue(reg, "OLLAMA_IGPU_ENABLE")), "reg query lido");
+		check(com.mobmind.client.setup.SetupLogic.parseRegValue("ERRO: O sistema não conseguiu localizar", "OLLAMA_IGPU_ENABLE") == null, "reg ausente");
+		check(com.mobmind.client.setup.SetupLogic.modelInstalled(java.util.List.of("gemma3:4b", "qwen2.5:7b"), "gemma3:4b"), "modelo instalado");
+		check(com.mobmind.client.setup.SetupLogic.modelInstalled(java.util.List.of("llama3:latest"), "llama3"), "tag latest");
+		check(!com.mobmind.client.setup.SetupLogic.modelInstalled(java.util.List.of("gemma3:1b"), "gemma3:4b"), "outra tag não conta");
+		check("3,3 GB".equals(com.mobmind.client.setup.SetupLogic.humanBytes(3_543_348_019L)), "bytes legíveis: " + com.mobmind.client.setup.SetupLogic.humanBytes(3_543_348_019L));
+		check(com.mobmind.client.setup.SetupLogic.lowMemory(8L << 30) && !com.mobmind.client.setup.SetupLogic.lowMemory(16L << 30), "pouca RAM");
+		check("'C:\\it''s'".equals(com.mobmind.client.setup.SetupLogic.psQuote("C:\\it's")), "aspas do powershell");
 	}
 
 	private static void pendingTalk() {

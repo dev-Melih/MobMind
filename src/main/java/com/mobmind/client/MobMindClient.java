@@ -2,6 +2,7 @@ package com.mobmind.client;
 
 import com.mobmind.MobMindMod;
 import com.mobmind.client.gui.ConfigScreen;
+import com.mobmind.client.setup.SetupAssistant;
 import com.mobmind.client.voice.SherpaEngine;
 import com.mobmind.client.voice.SherpaLocal;
 import com.mobmind.client.voice.TtsPlayer;
@@ -27,6 +28,8 @@ public class MobMindClient implements ClientModInitializer {
 	private static boolean prevConfigDown;
 	private static boolean prevRecallDown;
 	private static boolean prevDismissDown;
+	/** Fork pt-BR: abrir o assistente assim que não houver outra tela (entrada no mundo ou comando). */
+	private static volatile boolean openSetupPending;
 
 	@Override
 	public void onInitializeClient() {
@@ -76,6 +79,11 @@ public class MobMindClient implements ClientModInitializer {
 				ClientPlayNetworking.send(new MobPackets.DismissFriendsPayload());
 			}
 			prevDismissDown = xDown;
+			// Fork pt-BR: assistente de instalação pendente (abre quando o jogo não está em outra tela)
+			if (openSetupPending && mc.player != null && mc.gui.screen() == null) {
+				openSetupPending = false;
+				mc.setScreenAndShow(new com.mobmind.client.gui.SetupScreen(null));
+			}
 			// Fork pt-BR: agachar (Shift) cancela a gravação em andamento
 			VoiceManager.checkCancel(mc);
 			// Fork pt-BR: chat aberto olhando para um mob = ele espera parado você digitar
@@ -94,6 +102,14 @@ public class MobMindClient implements ClientModInitializer {
 			}
 		});
 
+		// Fork pt-BR: /mobmind assistente abre o assistente de instalação
+		net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
+				dispatcher.register(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("mobmind")
+						.then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("assistente").executes(ctx -> {
+							openSetupPending = true;
+							return 1;
+						}))));
+
 		MobMindMod.LOGGER.info("[MobMind] Client initialized (V=toggle recording Ctrl+V=push-to-talk Ctrl+K=settings Ctrl+Z=summon friend Ctrl+X=send back friend)");
 
 		// 进入世界后后台预热本地语音模型，首次对话零等待
@@ -106,6 +122,14 @@ public class MobMindClient implements ClientModInitializer {
 				MobMindConfig.save();
 			}
 			SherpaLocal.prewarm(MobMindConfig.get());
+			// Fork pt-BR: confere a instalação; se faltar algo essencial, abre o assistente uma vez
+			if (LocalVoice.isPortugueseClient() && !SetupAssistant.checkedOnce()) {
+				SetupAssistant.refresh(() -> {
+					if (MobMindConfig.get().setupAssistantAutoOpen && !SetupAssistant.essentialsReady()) {
+						openSetupPending = true;
+					}
+				});
+			}
 			// 同步客户端语言设置到服务端
 			if (langCode != null) {
 				sender.sendPacket(new com.mobmind.net.MobPackets.LanguagePayload(langCode));

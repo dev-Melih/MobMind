@@ -1,5 +1,21 @@
 # MobMind Changelog
 
+## [fork pt-BR] Assistente de instalação dentro do jogo
+
+### Novo
+- **Assistente** (abre sozinho ao entrar num mundo enquanto faltar algo essencial; também pelo botão
+  "Assistente" nas configurações e pelo comando `/mobmind assistente`). Confere e resolve com um clique:
+  - **Ollama**: rodando? Se estiver fechado, "Abrir"; se não estiver instalado, baixa e abre o instalador.
+  - **Modelo**: aponta o mod para a IA local e baixa o `gemma3:4b` pelo próprio Ollama, com barra de progresso.
+  - **Voz**: baixa e extrai os 6 pacotes (reconhecimento Parakeet + 5 vozes Piper) em `~/MobMind-voz`,
+    só os que faltam (tar do Windows; se falhar, 7-Zip ou WinRAR).
+  - **Placa de vídeo**: detecta Radeon/Vega integrada e liga/desliga `OLLAMA_IGPU_ENABLE`, reiniciando o
+    Ollama; mostra quanto do modelo ficou na placa.
+  - **RAM**: avisa abaixo de 12 GB.
+  - **Teste final**: mede o tempo de uma resposta da IA e toca uma frase com a voz.
+- Fechar a tela não interrompe os downloads; "Cancelar tarefa" interrompe. "Abrir ao entrar: não" desliga
+  a abertura automática (`setupAssistantAutoOpen`).
+
 ## [fork pt-BR] Falas seguidas: uma resposta só; trocas concluídas à vista
 
 ### Corrigido

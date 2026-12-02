@@ -100,6 +100,8 @@ public class MobMindConfig {
 	public int ollamaContextSize = 4096;
 	/** Quanto tempo o Ollama mantém o modelo carregado na memória (ex.: "30m", "24h"; "-1m" = para sempre). */
 	public String ollamaKeepAlive = "30m";
+	/** Fork pt-BR: abre o assistente de instalação ao entrar num mundo enquanto faltar algo essencial. */
+	public boolean setupAssistantAutoOpen = true;
 	/** Pedidos simultâneos à IA. 0 = automático (1 para IA local, 3 para nuvem). */
 	public int maxParallelRequests = 0;
 	/** Quantos mobs respondem a uma mensagem do chat. 0 = automático (1 para IA local, 3 para nuvem). */
