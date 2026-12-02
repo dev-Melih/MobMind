@@ -1,5 +1,16 @@
 # MobMind Changelog
 
+## [fork pt-BR] Uma conversa por vez; IA aquecida ao entrar
+
+### Corrigido
+- **Falas seguidas viravam respostas atrasadas**: cada fala dita antes de o mob responder virava um
+  pedido separado na fila, montado sem as respostas pendentes; cada resposta chegava respondendo à
+  fala anterior (no teste: depois de a troca de 8 batatas ser concluída, chegou a resposta à fala
+  velha e combinou outra troca de 5). Agora (`PendingTalk`) há uma conversa por vez por mob e
+  jogador: o que for dito no meio fica guardado e vai num pedido só, já com a resposta anterior.
+- **Primeira fala lenta (~90 s)**: ao entrar no mundo com o jogo em português, o mod "aquece" a IA
+  local (carrega o modelo e lê as regras uma vez, no máximo a cada 20 min).
+
 ## [fork pt-BR] Decide antes de falar; pagamento não usado à vista; aldeão não "luta"
 
 ### Corrigido

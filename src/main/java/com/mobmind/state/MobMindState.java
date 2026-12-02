@@ -160,6 +160,7 @@ public final class MobMindState {
 		PLAYER_LANGUAGE.put(player.getUUID(), languageCode);
 		MobMindMod.LOGGER.info("[MobMind] Player {} language set to {}", player.getGameProfile().name(), languageCode);
 		if (languageCode.toLowerCase(java.util.Locale.ROOT).startsWith("pt")) {
+			com.mobmind.ai.MobAiService.warmUpAsync();
 			int removed = purgeForeignHistory(player.getUUID());
 			if (removed > 0) {
 				MobMindMod.LOGGER.info("[MobMind] Histórico limpo: {} mensagens em chinês removidas das conversas de {}",

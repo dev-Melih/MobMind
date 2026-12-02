@@ -28,6 +28,7 @@ public final class PtSelfTest {
 		events();
 		deliveries();
 		items();
+		pendingTalk();
 		System.out.println(checks + " verificações, " + failures + " falha(s)");
 		if (failures > 0) System.exit(1);
 	}
@@ -72,6 +73,18 @@ public final class PtSelfTest {
 		for (String t : all) {
 			check(t != null && !t.isBlank() && !t.matches("(?s).*\\p{IsHan}.*"), "acontecimento em português: " + t);
 		}
+	}
+
+	private static void pendingTalk() {
+		UUID mob = UUID.randomUUID(), player = UUID.randomUUID();
+		check(com.mobmind.ai.PendingTalk.startOrQueue(mob, player, "oi"), "primeira fala começa");
+		check(!com.mobmind.ai.PendingTalk.startOrQueue(mob, player, "tudo bom?"), "segunda fala espera");
+		check(!com.mobmind.ai.PendingTalk.startOrQueue(mob, player, "me vende pão?"), "terceira fala espera");
+		check(com.mobmind.ai.PendingTalk.startOrQueue(UUID.randomUUID(), player, "oi"), "outro mob não espera");
+		check("tudo bom?\nme vende pão?".equals(com.mobmind.ai.PendingTalk.finish(mob, player)), "falas do meio vão juntas");
+		check(com.mobmind.ai.PendingTalk.finish(mob, player) == null, "nada guardado depois");
+		check(com.mobmind.ai.PendingTalk.startOrQueue(mob, player, "valeu"), "livre de novo");
+		check(com.mobmind.ai.PendingTalk.finish(mob, player) == null, "sem fala no meio, nada a enviar");
 	}
 
 	private static void items() {

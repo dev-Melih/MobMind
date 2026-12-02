@@ -285,20 +285,41 @@ public final class OpenAiClient {
 
 	/** Pede ao Ollama um texto curto sem formato JSON (usado para resumir conversas antigas). */
 	public static String summarize(MobMindConfig cfg, String prompt) throws IOException, InterruptedException {
+		return nativeChat(cfg, null, prompt, 0.3, 80);
+	}
+
+	/**
+	 * Fork pt-BR: "aquece" a IA local ao entrar no mundo: carrega o modelo na memória e deixa as
+	 * regras (o começo fixo de todo pedido) já lidas no cache. Sem isso a primeira fala levava
+	 * ~90 s (21 s carregando o modelo + 55 s lendo o pedido inteiro).
+	 */
+	public static void warmUp(MobMindConfig cfg, String systemPrefix) throws IOException, InterruptedException {
+		nativeChat(cfg, systemPrefix, "oi", 0.0, 1);
+	}
+
+	/** Pedido simples ao /api/chat do Ollama (sem formato JSON). */
+	private static String nativeChat(MobMindConfig cfg, String system, String user, double temperature, int numPredict)
+			throws IOException, InterruptedException {
 		JsonObject body = new JsonObject();
 		body.addProperty("model", cfg.chatModel);
 		body.addProperty("stream", false);
 		body.addProperty("think", false);
 		body.addProperty("keep_alive", cfg.ollamaKeepAlive == null || cfg.ollamaKeepAlive.isBlank() ? "30m" : cfg.ollamaKeepAlive);
 		JsonObject options = new JsonObject();
-		options.addProperty("temperature", 0.3);
-		options.addProperty("num_predict", 80);
+		options.addProperty("temperature", temperature);
+		options.addProperty("num_predict", numPredict);
 		options.addProperty("num_ctx", Math.max(1024, cfg.ollamaContextSize));
 		body.add("options", options);
 		JsonArray arr = new JsonArray();
+		if (system != null) {
+			JsonObject sys = new JsonObject();
+			sys.addProperty("role", "system");
+			sys.addProperty("content", system);
+			arr.add(sys);
+		}
 		JsonObject msg = new JsonObject();
 		msg.addProperty("role", "user");
-		msg.addProperty("content", prompt);
+		msg.addProperty("content", user);
 		arr.add(msg);
 		body.add("messages", arr);
 		String url = cfg.normalizedEndpoint();

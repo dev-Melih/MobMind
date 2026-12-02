@@ -352,17 +352,29 @@ public final class MobAiService {
 	 * As dicas internas (seguir, mostrar construção...) vão só no pedido; o histórico guarda a fala pura.
 	 */
 	private static void speak(ServerPlayer player, Mob mob, String rawText) {
-		// 每只生物 2 秒内只处理一次请求，防止刷屏
-		long now = System.currentTimeMillis();
-		Long last = LAST_REQUEST.get(mob.getUUID());
-		if (last != null && now - last < 2000) return;
-		LAST_REQUEST.put(mob.getUUID(), now);
-
 		java.util.UUID playerId = player.getUUID();
 		boolean pt = isPortugueseUi(playerId);
 		String text = rawText.trim();
+		if (text.isEmpty()) return;
 		MobMindMod.LOGGER.info("[MobMind] {} falou com {}: \"{}\"", player.getGameProfile().name(),
 				mob.getType().getDescription().getString(), text);
+		long now = System.currentTimeMillis();
+		if (pt) {
+			// Fork pt-BR: uma conversa por vez com este mob; o que for dito antes da resposta vai junto
+			// no próximo pedido (ver PendingTalk), em vez de virar pedidos atrasados na fila
+			if (!PendingTalk.startOrQueue(mob.getUUID(), playerId, text)) {
+				MobMindMod.LOGGER.info("[MobMind] {} ainda está respondendo: fala guardada para o próximo pedido",
+						mob.getType().getDescription().getString());
+				com.mobmind.behavior.ListenHold.hold(mob, player, com.mobmind.behavior.ListenHold.WHILE_THINKING_MS,
+						com.mobmind.behavior.ListenHold.Reason.THINKING);
+				return;
+			}
+		} else {
+			// 每只生物 2 秒内只处理一次请求，防止刷屏
+			Long last = LAST_REQUEST.get(mob.getUUID());
+			if (last != null && now - last < 2000) return;
+		}
+		LAST_REQUEST.put(mob.getUUID(), now);
 		if (pt) {
 			// Fork pt-BR: guarda o que o jogador conta de si (nome) e o que promete trazer
 			long day = MobMindState.gameDay(mob);
@@ -2382,6 +2394,7 @@ public final class MobAiService {
 				finish(server, player, mob, persona, fallback, turn);
 			} else {
 				sendSystem(player, net.minecraft.network.chat.Component.translatable("status.mobmind.api_not_set"));
+				turnDone(player, mob, turn);
 			}
 			return;
 		}
@@ -2428,6 +2441,7 @@ public final class MobAiService {
 					server.execute(() -> {
 						com.mobmind.behavior.ListenHold.release(mob, "IA ocupada");
 						sendSystem(player, net.minecraft.network.chat.Component.translatable("status.mobmind.api_busy"));
+						turnDone(player, mob, turn);
 					});
 					return;
 				}
@@ -2472,6 +2486,8 @@ public final class MobAiService {
 					}
 					if (MobMindConfig.get().offlineFallback) {
 						finish(server, player, mob, persona, offlineReply(persona, mob, player, userText), turn);
+					} else {
+						turnDone(player, mob, turn);
 					}
 				});
 			} finally {
@@ -2482,6 +2498,31 @@ public final class MobAiService {
 
 	/** 在主线程执行：调整好感度、应用行为、广播回复 */
 	private static void finish(MinecraftServer server, ServerPlayer player, Mob mob,
+							   Personality persona, ParsedReply reply, Turn turn) {
+		try {
+			finishReply(server, player, mob, persona, reply, turn);
+		} finally {
+			turnDone(player, mob, turn);
+		}
+	}
+
+	/**
+	 * Fork pt-BR: a fala do jogador terminou (com resposta ou erro). Se ele falou de novo enquanto o
+	 * mob pensava, tudo o que foi dito no meio vira o próximo pedido, já com esta resposta no histórico.
+	 */
+	private static void turnDone(ServerPlayer player, Mob mob, Turn turn) {
+		if (!turn.fromPlayer() || !isPortugueseUi(player.getUUID())) return;
+		String pending = PendingTalk.finish(mob.getUUID(), player.getUUID());
+		if (pending == null) return;
+		if (!mob.isAlive() || !player.isAlive() || !withinTalkRange(mob, player)) {
+			MobMindMod.LOGGER.info("[MobMind] fala guardada descartada: a conversa acabou");
+			return;
+		}
+		MobMindMod.LOGGER.info("[MobMind] enviando o que {} disse enquanto o mob pensava", player.getGameProfile().name());
+		speak(player, mob, pending);
+	}
+
+	private static void finishReply(MinecraftServer server, ServerPlayer player, Mob mob,
 							   Personality persona, ParsedReply reply, Turn turn) {
 		if (!mob.isAlive()) return;
 		final boolean applyActions = turn.applyActions();
@@ -2999,6 +3040,33 @@ public final class MobAiService {
 		} catch (Exception e) {
 			return entityId.replace('_', ' ');
 		}
+	}
+
+	private static volatile long lastWarmUpMs = 0;
+
+	/**
+	 * Fork pt-BR: aquece a IA local quando um jogador entra com o jogo em português (no máximo a cada
+	 * 20 min): carrega o modelo e lê as regras uma vez, para a primeira fala não levar ~90 s.
+	 * Só usa a IA se ela estiver livre; falha em silêncio.
+	 */
+	public static void warmUpAsync() {
+		MobMindConfig cfg = MobMindConfig.get();
+		long now = System.currentTimeMillis();
+		if (!cfg.isApiReady() || !cfg.isLocalEndpoint() || now - lastWarmUpMs < 20 * 60_000) return;
+		if (!MobMindExecutor.tryAcquireApiSlot()) return;
+		lastWarmUpMs = now;
+		MobMindExecutor.runAsync(() -> {
+			long t0 = System.currentTimeMillis();
+			try {
+				OpenAiClient.warmUp(cfg, PromptPt.RULES.strip() + "\n[QUEM VOCÊ É]\n");
+				MobMindMod.LOGGER.info("[MobMind] IA aquecida em {} ms (modelo carregado e regras no cache)",
+						System.currentTimeMillis() - t0);
+			} catch (Exception e) {
+				MobMindMod.LOGGER.info("[MobMind] Aquecimento da IA falhou: {}", e.getMessage());
+			} finally {
+				MobMindExecutor.releaseApiSlot();
+			}
+		});
 	}
 
 	private static final Map<String, Long> LAST_THREAT = new ConcurrentHashMap<>();
