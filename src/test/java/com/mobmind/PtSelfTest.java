@@ -91,6 +91,20 @@ public final class PtSelfTest {
 		check(!com.mobmind.ai.PendingTalk.startOrQueue(mob, player, "preciso de pão"), "nova fala espera");
 		com.mobmind.ai.PendingTalk.restartWithOriginal(mob, player);
 		check("oi\npreciso de pão".equals(com.mobmind.ai.PendingTalk.finish(mob, player)), "refeito com tudo junto");
+		// limite: depois de 2 refeitos seguidos, a fala nova espera a resposta
+		check(com.mobmind.ai.PendingTalk.startOrQueue(mob, player, "a"), "rodada 2");
+		com.mobmind.ai.PendingTalk.startOrQueue(mob, player, "b");
+		com.mobmind.ai.PendingTalk.restartWithOriginal(mob, player);
+		com.mobmind.ai.PendingTalk.finish(mob, player);
+		check(com.mobmind.ai.PendingTalk.startOrQueue(mob, player, "a\nb"), "rodada 3");
+		check(!com.mobmind.ai.PendingTalk.young(mob, player), "limite de refeitos atingido");
+		com.mobmind.ai.PendingTalk.finish(mob, player);
+		check(com.mobmind.ai.PendingTalk.startOrQueue(mob, player, "c") && com.mobmind.ai.PendingTalk.young(mob, player),
+				"limite zera quando a conversa respira");
+		com.mobmind.ai.PendingTalk.finish(mob, player);
+		Deliveries.given(mob, player, "minecraft:bread", "Pão", 5);
+		check(Deliveries.justReceivedByPlayer(player, "minecraft:bread", 8_000), "pão recém-recebido protegido");
+		check(!Deliveries.justReceivedByPlayer(player, "minecraft:carrot", 8_000), "outro item livre");
 	}
 
 	private static void items() {
@@ -114,7 +128,7 @@ public final class PtSelfTest {
 		check(!Deliveries.describePt(mob, player).contains("ainda não usado"), "sem pagamento, sem linha de pagamento");
 		Deliveries.received(mob, player, "minecraft:bread", "Pão", 1);
 		Deliveries.received(mob, player, "minecraft:bread", "Pão", 3);
-		Deliveries.given(mob, player, "Batata", 1);
+		Deliveries.given(mob, player, "minecraft:potato", "Batata", 1);
 		String line = Deliveries.describePt(mob, player);
 		check(line.contains("ele te deu 4 Pão") && line.contains("você deu 1 Batata"), "soma entregas: " + line);
 		check(Deliveries.describePt(UUID.randomUUID(), player).contains("nada"), "outro mob não vê");

@@ -1,6 +1,11 @@
 # MobMind Changelog
 
 ## [fork pt-BR] Falas seguidas: uma resposta só; troca concluída não se repete
+- Limite de 2 pedidos refeitos seguidos (quem fala sem parar não adia a resposta para sempre).
+- **Item recém-recebido jogado fora sem querer**: os 5 pães da troca chegaram ao inventário e
+  voltaram para o aldeão 1 s depois (o Q ainda apertado jogou o pão que caiu no espaço das batatas).
+  Agora, por 8 s, o item que o jogador acabou de receber de um mob fica no chão se for jogado, com
+  aviso no chat. E o presente que o mob joga para o jogador nunca é aceito de volta como "presente".
 
 ### Corrigido
 - **Falas seguidas recebiam respostas separadas**: a fila da etapa anterior funcionava, mas a

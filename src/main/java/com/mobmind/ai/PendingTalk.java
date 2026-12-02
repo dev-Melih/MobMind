@@ -65,14 +65,25 @@ public final class PendingTalk {
 	 */
 	public static synchronized String finish(UUID mob, UUID player) {
 		State s = IN_FLIGHT.remove(key(mob, player));
-		if (s == null || s.pending.length() == 0) return null;
+		if (s == null || s.pending.length() == 0) {
+			RESTARTS.remove(key(mob, player)); // a conversa respirou: zera o limite
+			return null;
+		}
 		return s.pending.toString();
 	}
 
-	/** O pedido em andamento começou há pouco (ainda vale refazê-lo com a fala nova)? */
+	/**
+	 * Quantas vezes seguidas o pedido desta conversa foi refeito. Limite: quem fala sem parar não pode
+	 * adiar a resposta para sempre; depois de {@link #MAX_RESTARTS}, a fala nova espera a resposta.
+	 */
+	public static final int MAX_RESTARTS = 2;
+	private static final Map<String, Integer> RESTARTS = new ConcurrentHashMap<>();
+
+	/** O pedido em andamento começou há pouco e ainda pode ser refeito com a fala nova? */
 	public static boolean young(UUID mob, UUID player) {
 		State s = IN_FLIGHT.get(key(mob, player));
-		return s != null && System.currentTimeMillis() - s.sinceMs < MERGE_WINDOW_MS;
+		return s != null && System.currentTimeMillis() - s.sinceMs < MERGE_WINDOW_MS
+				&& RESTARTS.getOrDefault(key(mob, player), 0) < MAX_RESTARTS;
 	}
 
 	/**
@@ -82,6 +93,7 @@ public final class PendingTalk {
 	public static synchronized void restartWithOriginal(UUID mob, UUID player) {
 		State s = IN_FLIGHT.get(key(mob, player));
 		if (s == null) return;
+		RESTARTS.merge(key(mob, player), 1, Integer::sum);
 		String rest = s.pending.toString();
 		s.pending.setLength(0);
 		s.pending.append(s.text);
@@ -99,5 +111,6 @@ public final class PendingTalk {
 
 	public static void clear() {
 		IN_FLIGHT.clear();
+		RESTARTS.clear();
 	}
 }

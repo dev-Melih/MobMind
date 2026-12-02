@@ -108,8 +108,23 @@ public final class Deliveries {
 	}
 
 	/** O mob entregou ao jogador (presente ou pagamento de troca). */
-	public static void given(UUID mob, UUID player, String name, int count) {
-		add(mob, player, new Entry(System.currentTimeMillis(), false, null, name, count));
+	public static void given(UUID mob, UUID player, String key, String name, int count) {
+		long now = System.currentTimeMillis();
+		add(mob, player, new Entry(now, false, null, name, count));
+		if (key != null && player != null) JUST_RECEIVED.put(player + "|" + key, now);
+	}
+
+	/** Jogador+item → quando ele recebeu esse item de um mob (para não devolver sem querer). */
+	private static final Map<String, Long> JUST_RECEIVED = new ConcurrentHashMap<>();
+
+	/**
+	 * O jogador acabou de receber este item de um mob? Quem joga itens com Q repetido costuma jogar
+	 * fora, sem querer, o que acabou de chegar no mesmo espaço do inventário (no teste: os 5 pães da
+	 * troca voltaram para o aldeão 1 s depois). Esses itens ficam no chão em vez de virar presente.
+	 */
+	public static boolean justReceivedByPlayer(UUID player, String key, long withinMs) {
+		Long t = key == null ? null : JUST_RECEIVED.get(player + "|" + key);
+		return t != null && System.currentTimeMillis() - t < withinMs;
 	}
 
 	private static void add(UUID mob, UUID player, Entry e) {

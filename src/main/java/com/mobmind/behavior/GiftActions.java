@@ -30,6 +30,8 @@ public final class GiftActions {
 	private GiftActions() {}
 
 	private static final Map<UUID, Long> LAST_GIFT_REACT = new ConcurrentHashMap<>();
+	/** Itens jogados de volta sem querer que já geraram aviso (um aviso por item no chão). */
+	private static final java.util.Set<UUID> THROWBACK_WARNED = ConcurrentHashMap.newKeySet();
 	private static final long COOLDOWN_MS = 1000;
 	/**
 	 * Fork pt-BR: distâncias para entregar itens. Antes era preciso estar colado (1,5 bloco do mob
@@ -49,6 +51,20 @@ public final class GiftActions {
 			for (ItemEntity ie : level.getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(GIVE_REACH + 1.5))) {
 				if (!(ie.getOwner() instanceof ServerPlayer owner) || owner != player) continue;
 				if (ie.getItem().isEmpty()) continue;
+				// presente que o próprio mob jogou para o jogador (o "dono" é o jogador): não é devolução
+				if (MobMindState.isRewardItemForbiddenForMobs(ie.getUUID(), gameTime)) continue;
+				// Fork pt-BR: item que o jogador acabou de receber de um mob e jogou fora sem querer
+				// (Q repetido): fica no chão para ele pegar de volta, em vez de virar presente/pagamento
+				if (com.mobmind.state.Deliveries.justReceivedByPlayer(player.getUUID(),
+						BarterActions.ledgerKey(ie.getItem()), 8_000)) {
+					if (THROWBACK_WARNED.add(ie.getUUID())) {
+						if (THROWBACK_WARNED.size() > 64) THROWBACK_WARNED.clear();
+						player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+								"§e[MobMind] " + ie.getItem().getHoverName().getString()
+										+ " acabou de chegar para você: ficou no chão, não foi entregue a ninguém."));
+					}
+					continue;
+				}
 				// 交易物品不作为礼物处理，但如果有活跃交易约定的生物在附近，主动帮它接收（解决女巫等无拾取AI生物的问题）
 				if (BarterActions.isBarterItemForPlayer(player, ie.getItem().getItem())) {
 					Mob barterMob = findNearbyBarterMob(level, ie, player);

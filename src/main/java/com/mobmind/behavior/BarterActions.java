@@ -479,7 +479,8 @@ public class BarterActions {
 
 	private static void dropRewardToPlayer(ServerLevel level, ServerPlayer player, Mob mob, ItemStack reward) {
 		if (mob != null && !reward.isEmpty()) {
-			com.mobmind.state.Deliveries.given(mob.getUUID(), player.getUUID(), reward.getHoverName().getString(), reward.getCount());
+			com.mobmind.state.Deliveries.given(mob.getUUID(), player.getUUID(), ledgerKey(reward),
+					reward.getHoverName().getString(), reward.getCount());
 		}
 		// Fork pt-BR: quantidades acima de um pack (ex.: 2 packs de pão = 128) viram vários montes de 64;
 		// e se o inventário couber só uma parte, só o RESTO cai no chão (antes caía tudo de novo = itens duplicados)

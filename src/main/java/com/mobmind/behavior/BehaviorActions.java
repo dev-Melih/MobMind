@@ -599,7 +599,8 @@ public final class BehaviorActions {
 		LAST_MOB_GIFT.put(key, now);
 		ItemStack gift = chooseGift(mob, wanted, count);
 		throwToPlayer(mob, player, gift);
-		com.mobmind.state.Deliveries.given(mob.getUUID(), player.getUUID(), gift.getHoverName().getString(), gift.getCount());
+		com.mobmind.state.Deliveries.given(mob.getUUID(), player.getUUID(), BarterActions.ledgerKey(gift),
+				gift.getHoverName().getString(), gift.getCount());
 		return gift;
 	}
 }
